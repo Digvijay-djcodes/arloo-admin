@@ -1,73 +1,171 @@
-# React + TypeScript + Vite
+# ARLO Admin Portal
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A production-oriented administrative dashboard built for managing operations in a zone-based poultry ordering and distribution platform. The application enables administrators to monitor orders, manage pricing, oversee business entities, and perform operational workflows through a scalable and responsive web interface.
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Overview
 
-## React Compiler
+ARLO Admin Portal serves as the centralized administration platform for managing poultry order fulfillment operations across multiple zones, shops, and restaurants. The system is designed with a modular architecture, reusable UI components, and scalable data models to support future backend expansion and enterprise-grade operational workflows.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the ESLint configuration
+## Key Features
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### Order Management
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+* Real-time live order monitoring
+* Order status lifecycle tracking
+* Order confirmation and rejection workflows
+* Delivery assignment management
+* Delivered and cancelled order history
+* Advanced order search and filtering
+* Revenue and operational KPI tracking
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+### Order History Analytics
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+* Date range filtering
+* Status-based filtering
+* Product-wise filtering
+* Shop-wise filtering
+* Payment method filtering
+* Dynamic KPI calculations
+* Revenue aggregation
+* CSV export support
+* Pagination support
+
+### Pricing Management
+
+* Daily poultry rate management
+* Historical pricing records
+* Product-specific pricing workflows
+* Rate history tracking
+
+### Business Management
+
+* Shops and restaurants management
+* Zone administration
+* Administrative user management
+* Profile management
+
+---
+
+## Technology Stack
+
+### Frontend
+
+* React.js
+* TypeScript
+* Vite
+
+### Backend Integration
+
+* Firebase Authentication
+* Cloud Firestore
+
+### UI & Styling
+
+* CSS3
+* Responsive Design
+* Lucide React Icons
+
+### Development Tools
+
+* Git
+* GitHub
+* Visual Studio Code
+
+---
+
+## Implemented Modules
+
+| Module              | Status      |
+| ------------------- | ----------- |
+| Dashboard           | Implemented |
+| Live Orders         | Implemented |
+| Order History       | Implemented |
+| Daily Rates         | Implemented |
+| Rate History        | Implemented |
+| Shops & Restaurants | Implemented |
+| Profile Management  | Implemented |
+
+---
+
+## Order Workflow
+
+```text
+PLACED
+   ↓
+CONFIRMED
+   ↓
+DELIVERY_ASSIGNED
+   ↓
+OUT_FOR_DELIVERY
+   ↓
+DELIVERED
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Cancelled orders are tracked separately with rejection reasons and operational metadata.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+---
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Major Implementations
+
+### Live Orders
+
+* Dynamic order cards
+* Search and filtering
+* Delivery assignment workflow
+* Status management
+* Operational action handling
+* Responsive table design
+
+### Order History
+
+* Custom date range filtering
+* Relative date filtering
+* Revenue calculations
+* Multi-parameter filtering
+* Recent-first order sorting
+* KPI dashboard cards
+* Export functionality
+* Empty-state handling
+
+### Firebase Integration
+
+* Authentication workflows
+* Firestore data retrieval
+* Session management
+* Error handling
+* Admin authorization
+
+---
+
+## Architecture Highlights
+
+* Component-based architecture
+* Reusable UI components
+* TypeScript-first development
+* Modular service layer
+* Firebase abstraction layer
+* Scalable folder structure
+* Future backend migration readiness
+* Responsive admin dashboard design
+
+---
+
+## Project Structure
+
+```text
+src/
+├── components/
+├── pages/
+├── services/
+├── hooks/
+├── data/
+├── firebaseSets/
+├── navigation/
+├── styles/
+├── types/
+└── utils/
 ```
