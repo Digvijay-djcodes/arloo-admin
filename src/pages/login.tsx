@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { getAuth, setPersistence, browserSessionPersistence } from "firebase/auth";
 import {
   User,
   Lock,
@@ -35,21 +36,22 @@ export default function Login() {
     try {
       setLoading(true);
 
+      // Enforce tab-lifecycle security before login
+      const auth = getAuth();
+      await setPersistence(auth, browserSessionPersistence);
+
       const result = await loginWithEmployeeId(employeeId, password);
 
       console.log("Login Success:");
 
-      // --- CRITICAL ADDITION ---
-      // Save the admin details so we can use them to stamp changes in the DB
       sessionStorage.setItem("currentAdminId", result.user.uid);
       sessionStorage.setItem("currentAdminName", result.admin.employeeName);
-      // -------------------------
 
       navigate("/");
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Login Error:", error);
-
-      alert(error?.message || "Login Failed");
+      const message = error instanceof Error ? error.message : "Login Failed";
+      alert(message);
     } finally {
       setLoading(false);
     }
@@ -57,7 +59,6 @@ export default function Login() {
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-slate-50">
-
       {/* Curve definitions — shared clip-path + glow line for the panel edge */}
       <svg width="0" height="0" className="absolute" aria-hidden="true">
         <defs>
@@ -72,7 +73,6 @@ export default function Login() {
 
       {/* Left Branding Panel */}
       <div className="hidden lg:block lg:w-[46%] relative h-full">
-
         <div
           className="absolute inset-0 overflow-hidden bg-gradient-to-br from-black via-neutral-950 to-orange-700"
           style={{ clipPath: "url(#arloPanelClip)" }}
@@ -122,9 +122,7 @@ export default function Login() {
 
         {/* Content */}
         <div className="relative z-10 flex flex-col h-full px-12 py-9">
-
           <div className="flex-1 flex flex-col justify-center">
-
             <div className="relative mb-8 w-fit">
               {/* soft halo behind the box */}
               <div className="absolute -inset-5 bg-orange-500/25 rounded-full blur-2xl" />
@@ -173,7 +171,6 @@ export default function Login() {
                 );
               })}
             </div>
-
           </div>
 
           {/* Footer */}
@@ -184,18 +181,13 @@ export default function Login() {
               Portal &nbsp;•&nbsp; Version 1.0
             </span>
           </div>
-
         </div>
-
       </div>
 
       {/* Right Login Section */}
       <div className="flex-1 h-full overflow-y-auto flex items-center justify-center px-6 py-8 lg:p-8">
-
         <div className="w-full max-w-md mx-auto">
-
           <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-[0_20px_60px_rgba(249,115,22,0.15)] hover:shadow-[0_25px_70px_rgba(249,115,22,0.25)] transition-all duration-300">
-
             {/* Logo */}
             <div className="flex justify-center mb-4">
               <img
@@ -300,13 +292,9 @@ export default function Login() {
               <ShieldCheck size={16} className="text-orange-500" />
               Secure login with employee credentials
             </div>
-
           </div>
-
         </div>
-
       </div>
-
     </div>
   );
 }
