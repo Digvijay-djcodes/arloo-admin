@@ -8,6 +8,50 @@ import {
 
 import { db } from "@/lib/firebase";
 
+// ─────────────────────────────────────────────────────────────────────────
+// Status translation boundary.
+//
+// Firestore (canonical — read/written by the Android app & Cloud Functions)
+// uses Title Case: "Pending", "Confirmed", "Assigned", "Out for Delivery",
+// "Delivered", "Cancelled".
+//
+// This admin UI (badges, action buttons, timeline, filters) is built around
+// an UPPER_SNAKE_CASE vocabulary: "PLACED", "CONFIRMED", "ASSIGNED",
+// "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED".
+//
+// Every read/write MUST go through these two functions so the two systems
+// never see each other's casing — otherwise notifications, stock updates,
+// cashback and rate recalculation on the Android/Functions side silently
+// stop matching.
+// ─────────────────────────────────────────────────────────────────────────
+
+const DB_TO_DISPLAY: Record<string, string> = {
+  "Pending":          "PLACED",
+  "Confirmed":        "CONFIRMED",
+  "Assigned":         "ASSIGNED",
+  "Out for Delivery": "OUT_FOR_DELIVERY",
+  "Delivered":        "DELIVERED",
+  "Cancelled":        "CANCELLED",
+};
+
+const DISPLAY_TO_DB: Record<string, string> = {
+  PLACED:            "Pending",
+  CONFIRMED:         "Confirmed",
+  ASSIGNED:          "Assigned",
+  OUT_FOR_DELIVERY:  "Out for Delivery",
+  DELIVERED:         "Delivered",
+  CANCELLED:         "Cancelled",
+};
+
+function toDisplayStatus(dbStatus: string | undefined): string {
+  if (!dbStatus) return "PLACED";
+  return DB_TO_DISPLAY[dbStatus] ?? dbStatus;
+}
+
+function toDbStatus(displayStatus: string): string {
+  return DISPLAY_TO_DB[displayStatus] ?? displayStatus;
+}
+
 export async function getAllOrders() {
   console.log("Starting Firebase query...");
 
@@ -49,13 +93,7 @@ export function subscribeToOrders(
             id: doc.id,
             ...data,
 
-            status:
-              data.status === "Pending"
-                ? "PLACED"
-                : data.status ===
-                  "out for delivery"
-                ? "OUT_FOR_DELIVERY"
-                : data.status,
+            status: toDisplayStatus(data.status),
           };
         });
 
@@ -90,13 +128,7 @@ export async function getOrderByOrderNo(
     id: orderDoc.id,
     ...data,
 
-    status:
-      data.status === "Pending"
-        ? "PLACED"
-        : data.status ===
-          "out for delivery"
-        ? "OUT_FOR_DELIVERY"
-        : data.status,
+    status: toDisplayStatus(data.status),
   };
 }
 
@@ -120,10 +152,17 @@ export async function updateOrderStatus(
     throw new Error("Order not found");
   }
 
+  // Translate the admin's UPPER_SNAKE_CASE status back to the canonical
+  // Title Case Firestore value before writing — see toDbStatus() above.
+  const dbUpdates = { ...updates };
+  if (typeof dbUpdates.status === "string") {
+    dbUpdates.status = toDbStatus(dbUpdates.status);
+  }
+
   await updateDoc(
     orderDoc.ref,
     {
-      ...updates,
+      ...dbUpdates,
       updatedBy: adminId,         // Audit log
       updatedByName: adminName,   // Audit log
       updatedAt: Date.now(),
@@ -153,7 +192,7 @@ export async function assignDeliveryPartner(
   }
 
   await updateDoc(orderDoc.ref, {
-    status: "ASSIGNED",
+    status: toDbStatus("ASSIGNED"),
 
     deliveryPartnerId: partnerId,
     deliveryPartnerName: partnerName,
