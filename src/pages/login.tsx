@@ -46,6 +46,10 @@ export default function Login() {
 
       sessionStorage.setItem("currentAdminId", result.user.uid);
       sessionStorage.setItem("currentAdminName", result.admin.employeeName);
+      sessionStorage.setItem(
+        "currentAdminZone",
+        result.admin.zone || "Global Operations"
+      );
 
       navigate("/");
     } catch (error: unknown) {
@@ -292,6 +296,14 @@ export default function Login() {
               <ShieldCheck size={16} className="text-orange-500" />
               Secure login with employee credentials
             </div>
+
+            <button
+              type="button"
+              onClick={() => navigate("/setup-admin")}
+              className="mt-4 w-full text-center text-sm font-semibold text-orange-600 hover:text-orange-700"
+            >
+              Create first admin account
+            </button>
           </div>
         </div>
       </div>
