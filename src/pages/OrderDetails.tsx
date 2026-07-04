@@ -8,7 +8,7 @@ import {
 import { toast } from "sonner"; 
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase"; 
-import { getOrderByOrderNo, updateOrderStatus, assignDeliveryPartner } from "@/services/orders.service";
+import { getOrderByOrderNo, updateOrderStatus, assignDeliveryPartner, markShopFieldVerified } from "@/services/orders.service";
 import OrderStatusBadge from "@/components/orders/OrderStatusBadge";
 import OrderTimeline from "@/components/orders/OrderTimeline";
 import OrderActions from "@/components/orders/OrderActions";
@@ -132,6 +132,12 @@ export default function OrderDetails() {
       success: () => {
         setOrder({ ...order, status: "DELIVERED", updatedByName: currentAdminName, updatedAt: Date.now() });
         setDeliveredDialogOpen(false);
+        // Delivery = field verification: the partner physically stood at the
+        // shop. This (plus KYC) is what unlocks the buyer's credit line.
+        const uid = (order as unknown as { firebaseUid?: string }).firebaseUid || "";
+        markShopFieldVerified(uid, currentAdminName).catch((e) =>
+          console.error("Field-verify write failed:", e)
+        );
         return `Order #${order.orderNo} marked as delivered!`;
       },
       error: "Failed to mark order as delivered."

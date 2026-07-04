@@ -1,12 +1,31 @@
 import {
   collectionGroup,
+  doc,
   onSnapshot,
   getDocs,
+  setDoc,
   updateDoc,
-  doc,
 } from "firebase/firestore";
 
 import { db } from "@/lib/firebase";
+
+// Delivery partner stood at the shop — that IS the field verification.
+// Called when an order is marked Delivered; unlocks (with KYC) credit.
+export async function markShopFieldVerified(
+  firebaseUid: string,
+  adminName: string
+) {
+  if (!firebaseUid) return;
+  await setDoc(
+    doc(db, "shopInfo", firebaseUid),
+    {
+      fieldVerified: true,
+      fieldVerifiedAt: Date.now(),
+      fieldVerifiedBy: adminName,
+    },
+    { merge: true }
+  );
+}
 
 // ─────────────────────────────────────────────────────────────────────────
 // Status translation boundary.
