@@ -18,6 +18,7 @@ import RejectOrderDialog from "@/components/orders/RejectOrderDialog";
 import AssignDeliveryPartnerDialog from "@/components/orders/AssignDeliveryPartnerDialog";
 import OutForDeliveryDialog from "@/components/orders/OutForDeliveryDialog";
 import MarkDeliveredDialog from "@/components/orders/MarkDeliveredDialog";
+import { useAuth } from "@/context/AuthContext";
 
 const formatCurrency = (amount: string | number | undefined) => {
   if (amount === undefined || amount === null || amount === "PENDING") return "Pending";
@@ -26,7 +27,6 @@ const formatCurrency = (amount: string | number | undefined) => {
   return `₹${num.toLocaleString("en-IN")}`;
 };
 
-// Premium Data Field Component
 const DataField = ({ label, value, highlight = false }: { label: string, value: React.ReactNode, highlight?: boolean }) => (
   <div className="flex flex-col gap-1">
     <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</span>
@@ -37,6 +37,7 @@ const DataField = ({ label, value, highlight = false }: { label: string, value: 
 );
 
 export default function OrderDetails() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { orderNo } = useParams();
@@ -45,7 +46,14 @@ export default function OrderDetails() {
   const backPath = isHistory ? "/order-history" : "/live-orders";
   const backLabel = isHistory ? "Back to Order History" : "Back to Live Orders";
 
-  const [order, setOrder] = useState<Order>();
+  type OrderWithExtras = Order & {
+    updatedByName?: string;
+    assignedByName?: string;
+    deliveryPartnerName?: string;
+    deliveryPartnerPhone?: string;
+  };
+
+  const [order, setOrder] = useState<OrderWithExtras>();
   const [loading, setLoading] = useState(true);
   const [creditInfo, setCreditInfo] = useState<{totalCredit: number, creditLimit: number} | null>(null);
 
@@ -55,8 +63,28 @@ export default function OrderDetails() {
   const [outForDeliveryDialogOpen, setOutForDeliveryDialogOpen] = useState(false);
   const [deliveredDialogOpen, setDeliveredDialogOpen] = useState(false);
 
-  const currentAdminId = sessionStorage.getItem("currentAdminId") || "Unknown ID";
-  const currentAdminName = sessionStorage.getItem("currentAdminName") || "Unknown Admin";
+  const [adminName, setAdminName] = useState<string>(user?.displayName || user?.email || "Admin");
+
+  // Fetch true admin name to prevent showing emails
+  useEffect(() => {
+    if (!user?.displayName && user?.email) {
+      const fetchRealName = async () => {
+        try {
+          const snap = await getDocs(collection(db, "admins"));
+          snap.forEach(doc => {
+            if (doc.data().email?.toLowerCase() === user.email?.toLowerCase()) {
+              setAdminName(doc.data().employeeName || user.email);
+            }
+          });
+        } catch  {
+          setAdminName(user.email || "Admin");
+        }
+      };
+      fetchRealName();
+    }
+  }, [user]);
+
+  const currentAdminId = user?.uid || "Unknown ID";
 
   useEffect(() => {
     async function loadData() {
@@ -84,11 +112,11 @@ export default function OrderDetails() {
 
   const handleConfirmOrder = () => {
     if (!order) return;
-    const updatePromise = updateOrderStatus(order.orderNo, { status: "CONFIRMED" }, currentAdminId, currentAdminName);
+    const updatePromise = updateOrderStatus(order.orderNo, { status: "CONFIRMED" }, currentAdminId, adminName);
     toast.promise(updatePromise, {
       loading: "Confirming order...",
       success: () => {
-        setOrder({ ...order, status: "CONFIRMED", updatedByName: currentAdminName, updatedAt: Date.now() });
+        setOrder({ ...order, status: "CONFIRMED", updatedByName: adminName, updatedAt: Date.now() });
         setConfirmDialogOpen(false);
         return `Order #${order.orderNo} confirmed successfully!`;
       },
@@ -98,11 +126,11 @@ export default function OrderDetails() {
 
   const handleRejectOrder = (reason: string) => {
     if (!order) return;
-    const updatePromise = updateOrderStatus(order.orderNo, { status: "CANCELLED", rejectionReason: reason, cancelledBy: currentAdminName, cancelledAt: Date.now() }, currentAdminId, currentAdminName);
+    const updatePromise = updateOrderStatus(order.orderNo, { status: "CANCELLED", rejectionReason: reason, cancelledBy: adminName, cancelledAt: Date.now() }, currentAdminId, adminName);
     toast.promise(updatePromise, {
       loading: "Rejecting order...",
       success: () => {
-        setOrder({ ...order, status: "CANCELLED", rejectionReason: reason, cancelledBy: currentAdminName, cancelledAt: Date.now(), updatedByName: currentAdminName, updatedAt: Date.now() });
+        setOrder({ ...order, status: "CANCELLED", rejectionReason: reason, cancelledBy: adminName, cancelledAt: Date.now(), updatedByName: adminName, updatedAt: Date.now() });
         setRejectDialogOpen(false);
         return `Order #${order.orderNo} has been cancelled.`;
       },
@@ -112,11 +140,11 @@ export default function OrderDetails() {
 
   const handleOutForDelivery = () => {
     if (!order) return;
-    const updatePromise = updateOrderStatus(order.orderNo, { status: "OUT_FOR_DELIVERY" }, currentAdminId, currentAdminName);
+    const updatePromise = updateOrderStatus(order.orderNo, { status: "OUT_FOR_DELIVERY" }, currentAdminId, adminName);
     toast.promise(updatePromise, {
       loading: "Dispatching order...",
       success: () => {
-        setOrder({ ...order, status: "OUT_FOR_DELIVERY", updatedByName: currentAdminName, updatedAt: Date.now() });
+        setOrder({ ...order, status: "OUT_FOR_DELIVERY", updatedByName: adminName, updatedAt: Date.now() });
         setOutForDeliveryDialogOpen(false);
         return `Order #${order.orderNo} is out for delivery!`;
       },
@@ -126,11 +154,11 @@ export default function OrderDetails() {
 
   const handleDelivered = () => {
     if (!order) return;
-    const updatePromise = updateOrderStatus(order.orderNo, { status: "DELIVERED" }, currentAdminId, currentAdminName);
+    const updatePromise = updateOrderStatus(order.orderNo, { status: "DELIVERED" }, currentAdminId, adminName);
     toast.promise(updatePromise, {
       loading: "Marking as delivered...",
       success: () => {
-        setOrder({ ...order, status: "DELIVERED", updatedByName: currentAdminName, updatedAt: Date.now() });
+        setOrder({ ...order, status: "DELIVERED", updatedByName: adminName, updatedAt: Date.now() });
         setDeliveredDialogOpen(false);
         return `Order #${order.orderNo} marked as delivered!`;
       },
@@ -165,10 +193,8 @@ export default function OrderDetails() {
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 lg:gap-8 relative">
           
-          {/* LEFT COLUMN - Main Details */}
           <div className="xl:col-span-8 space-y-6">
             
-            {/* Workflow Progress */}
             <div className="group bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between mb-5 gap-4">
                 <div className="flex items-center gap-4">
@@ -194,7 +220,6 @@ export default function OrderDetails() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Shop Profile */}
               <div className="group bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60">
                 <div className="flex items-center gap-3 mb-6">
                   <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-orange-50 text-orange-600 border border-orange-100 shadow-sm transition-transform duration-300 group-hover:scale-110">
@@ -213,7 +238,6 @@ export default function OrderDetails() {
                 </div>
               </div>
 
-              {/* Order Metadata */}
               <div className="group bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60">
                 <div className="flex items-center gap-3 mb-6">
                   <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 shadow-sm transition-transform duration-300 group-hover:scale-110">
@@ -233,7 +257,6 @@ export default function OrderDetails() {
               </div>
             </div>
 
-            {/* Poultry Specifications */}
             <div className="group bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60">
               <div className="flex items-center gap-3 mb-6">
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-sm transition-transform duration-300 group-hover:scale-110">
@@ -260,7 +283,6 @@ export default function OrderDetails() {
               </div>
             </div>
 
-            {/* Credit Ledger */}
             {isCreditOrder && creditInfo && (
               <div className="group bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -282,7 +304,6 @@ export default function OrderDetails() {
               </div>
             )}
 
-            {/* Delivery Assignment */}
             {order.status !== "CANCELLED" && (
               <div className={`group relative bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60 ${!isAssigned ? 'opacity-70 grayscale-[0.5]' : ''}`}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -311,7 +332,6 @@ export default function OrderDetails() {
               </div>
             )}
 
-            {/* Cancellation Record */}
             {order.status === "CANCELLED" && (
               <div className="group bg-rose-50/40 border border-rose-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-rose-300/60">
                 <div className="flex items-center gap-3 mb-6">
@@ -329,7 +349,6 @@ export default function OrderDetails() {
             )}
           </div>
 
-          {/* RIGHT COLUMN - Order Summary Sticky Sidebar */}
           <div className="xl:col-span-4 relative">
             <div className="sticky top-[88px] space-y-4">
               
@@ -388,7 +407,6 @@ export default function OrderDetails() {
 
                   <div className="pt-2">
                     <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3 text-center">Available Actions</p>
-                    {/* The buttons inside OrderActions should already have your custom CSS if built correctly, but wrapping them ensures they sit in the layout cleanly */}
                     <OrderActions 
                       status={order.status} 
                       onAssignPartner={() => setAssignDialogOpen(true)} 
@@ -415,11 +433,11 @@ export default function OrderDetails() {
         open={assignDialogOpen} 
         onOpenChange={setAssignDialogOpen} 
         onAssign={async (pId, pName, pPhone) => { 
-          const assignmentPromise = assignDeliveryPartner(order.orderNo, pId, pName, pPhone, currentAdminId, currentAdminName);
+          const assignmentPromise = assignDeliveryPartner(order.orderNo, pId, pName, pPhone, currentAdminId, adminName);
           toast.promise(assignmentPromise, {
             loading: "Assigning partner...",
             success: () => {
-              setOrder({ ...order, status: "ASSIGNED", deliveryPartnerName: pName, deliveryPartnerPhone: pPhone, assignedBy: currentAdminId, assignedByName: currentAdminName, assignedAt: Date.now(), updatedByName: currentAdminName, updatedAt: Date.now() });
+              setOrder({ ...order, status: "ASSIGNED", deliveryPartnerName: pName, deliveryPartnerPhone: pPhone, assignedBy: currentAdminId, assignedByName: adminName, assignedAt: Date.now(), updatedByName: adminName, updatedAt: Date.now() });
               setAssignDialogOpen(false);
               return `${pName} assigned to Order #${order.orderNo}`;
             },
@@ -433,4 +451,4 @@ export default function OrderDetails() {
       <MarkDeliveredDialog open={deliveredDialogOpen} onOpenChange={setDeliveredDialogOpen} onConfirm={handleDelivered} />
     </div>
   );
-} 
+}

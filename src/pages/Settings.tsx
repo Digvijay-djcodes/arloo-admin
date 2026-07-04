@@ -6,6 +6,39 @@ import {
 import { toast } from "sonner";
 import { getAppConfig, updateAppConfig, type AppConfig } from "@/services/settings.service";
 
+type ToggleProps = {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+};
+
+const Toggle = ({ label, description, checked, onChange, danger = false, disabled = false }: ToggleProps) => (
+  <div className="flex items-center justify-between py-5">
+    <div className="pr-8">
+      <p className={`text-[14px] font-black tracking-tight ${danger ? 'text-rose-600' : 'text-slate-900'}`}>{label}</p>
+      <p className="text-[12px] font-bold text-slate-500 mt-0.5 leading-snug">{description}</p>
+    </div>
+    <button
+      onClick={onChange}
+      disabled={disabled}
+      className={`relative shrink-0 inline-flex h-7 w-12 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 ${
+        checked 
+          ? (danger ? "bg-rose-500 focus:ring-rose-500/20" : "bg-emerald-500 focus:ring-emerald-500/20") 
+          : "bg-slate-200 focus:ring-slate-500/20"
+      }`}
+    >
+      <span
+        className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform shadow-sm ${
+          checked ? "translate-x-6" : "translate-x-1"
+        }`}
+      />
+    </button>
+  </div>
+);
+
 export default function Settings() {
   const [activeTab, setActiveTab] = useState("operations");
   const [isLoading, setIsLoading] = useState(true);
@@ -46,31 +79,6 @@ export default function Settings() {
     { id: "announcements", label: "Live Announcements", icon: Megaphone },
     { id: "support", label: "Support Routing", icon: Phone },
   ];
-
-  // Reusable Premium Toggle
-  const Toggle = ({ label, description, checked, onChange, danger = false }: any) => (
-    <div className="flex items-center justify-between py-5">
-      <div className="pr-8">
-        <p className={`text-[14px] font-black tracking-tight ${danger ? 'text-rose-600' : 'text-slate-900'}`}>{label}</p>
-        <p className="text-[12px] font-bold text-slate-500 mt-0.5 leading-snug">{description}</p>
-      </div>
-      <button
-        onClick={onChange}
-        disabled={isSaving}
-        className={`relative shrink-0 inline-flex h-7 w-12 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 ${
-          checked 
-            ? (danger ? "bg-rose-500 focus:ring-rose-500/20" : "bg-emerald-500 focus:ring-emerald-500/20") 
-            : "bg-slate-200 focus:ring-slate-500/20"
-        }`}
-      >
-        <span
-          className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform shadow-sm ${
-            checked ? "translate-x-6" : "translate-x-1"
-          }`}
-        />
-      </button>
-    </div>
-  );
 
   if (isLoading || !config) {
     return (

@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import OrderStatusBadge from "@/components/orders/OrderStatusBadge";
 
 // ---------------------------------------------------------------------------
-// Premium Stat card (ANIMATED)
+// Stat card (ANIMATED)
 // ---------------------------------------------------------------------------
 interface StatCardProps {
   label: string;

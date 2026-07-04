@@ -52,7 +52,7 @@ interface HistoryRow {
 }
 
 // ---------------------------------------------------------------------------
-// Premium Stat Card
+// Stat Card
 // ---------------------------------------------------------------------------
 interface StatCardProps {
   label: string;
@@ -360,7 +360,7 @@ export default function RateHistory() {
           </div>
         </div>
 
-        {/* Premium Stat Cards */}
+        {/* Stat Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
             label="Total Log Entries"
@@ -591,7 +591,7 @@ export default function RateHistory() {
                 </Table>
               </div>
 
-              {/* Premium Pagination Footer */}
+              {/* Pagination Footer */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-slate-100 bg-white px-6 py-4 rounded-b-[24px]">
                 <p className="text-sm font-bold text-slate-500 text-center sm:text-left">
                   {filteredHistory.length === 0

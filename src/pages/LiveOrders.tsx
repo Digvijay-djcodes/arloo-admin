@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Package, Truck, CheckCircle2, IndianRupee, Search, Eye, History, Download, ChevronDown, SlidersHorizontal, Check, X } from "lucide-react";
+import { Package, Truck, CheckCircle2, IndianRupee, Search, Eye, Download, ChevronDown, SlidersHorizontal, Check, X } from "lucide-react";
 import { subscribeToOrders } from "@/services/orders.service";
 import type { Order } from "@/types/order";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import OrderStatusBadge from "@/components/orders/OrderStatusBadge";
 
 // ---------------------------------------------------------------------------
-// Premium Stat Card (ANIMATED)
+// Stat Card (ANIMATED)
 // ---------------------------------------------------------------------------
 interface StatCardProps {
   label: string;
@@ -43,7 +43,7 @@ function StatCard({ label, value, subtext, icon: Icon, tone }: StatCardProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Premium Dropdown (ANIMATED)
+// Dropdown (ANIMATED)
 // ---------------------------------------------------------------------------
 interface PremiumSelectProps {
   value: string;
@@ -113,17 +113,12 @@ export default function LiveOrders() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [search, setSearch] = useState("");
   const location = useLocation();
-
-  useEffect(() => {
+  const [search, setSearch] = useState(() => {
     const params = new URLSearchParams(location.search);
-    const searchQuery = params.get("search");
-    if (searchQuery) {
-      setSearch(searchQuery);
-    }
-  }, [location.search]);
-  
+    return params.get("search") || "";
+  });
+
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [productFilter, setProductFilter] = useState("ALL");
   const [shopFilter, setShopFilter] = useState("ALL");
@@ -132,8 +127,6 @@ export default function LiveOrders() {
   
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
-
-  useEffect(() => { setCurrentPage(1); }, [search, statusFilter, productFilter, shopFilter, paymentFilter]);
 
   useEffect(() => {
     const unsubscribe = subscribeToOrders((firebaseOrders) => {
@@ -342,7 +335,7 @@ export default function LiveOrders() {
                 </Table>
               </div>
 
-              {/* Premium Pagination */}
+              {/* Pagination */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-slate-100 bg-white px-6 py-4 rounded-b-[24px]">
                 <p className="text-sm font-bold text-slate-500 text-center sm:text-left">
                   {filteredOrders.length === 0 ? "Showing 0 orders" : `Showing ${(currentPage - 1) * itemsPerPage + 1} - ${Math.min(currentPage * itemsPerPage, filteredOrders.length)} of ${filteredOrders.length}`}

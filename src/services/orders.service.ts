@@ -3,12 +3,17 @@ import {
   onSnapshot,
   getDocs,
   updateDoc,
-  doc,
 } from "firebase/firestore";
 
 import { db } from "@/lib/firebase";
 
-export async function getAllOrders() {
+export type Order = Record<string, unknown> & {
+  id: string;
+  status?: string;
+  orderNo?: string;
+};
+
+export async function getAllOrders(): Promise<Order[]> {
   console.log("Starting Firebase query...");
 
   const snapshot = await getDocs(
@@ -33,7 +38,7 @@ export async function getAllOrders() {
 }
 
 export function subscribeToOrders(
-  callback: (orders: any[]) => void
+  callback: (orders: Order[]) => void
 ) {
   const ordersRef =
     collectionGroup(db, "orders");
@@ -103,7 +108,7 @@ export async function getOrderByOrderNo(
 // UPDATED: Now receives the admin details
 export async function updateOrderStatus(
   orderNo: string,
-  updates: Record<string, any>,
+  updates: Record<string, unknown>,
   adminId: string,   // NEW
   adminName: string  // NEW
 ) {
