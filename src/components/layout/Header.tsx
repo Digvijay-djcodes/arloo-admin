@@ -7,14 +7,18 @@ import {
   Store, MapPin, Shield, TrendingUp, History, Loader2 
 } from "lucide-react"; 
 import { subscribeToOrders } from "@/services/orders.service";
+import { useAuth } from "@/context/AuthContext"; // NEW
+import { db } from "@/lib/firebase"; // NEW
+import { collection, getDocs } from "firebase/firestore"; // NEW
 
 export default function Header({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, logout } = useAuth(); // NEW: Hooked into context
   
-  // --- Admin Session Data ---
-  const adminName = sessionStorage.getItem("currentAdminName") || "System Admin";
-  const adminZone = sessionStorage.getItem("currentAdminZone") || "Global Operations";
+  // --- Admin Session Data (Now dynamic via Context/Firebase) ---
+  const [adminName, setAdminName] = useState<string>("System Admin");
+  const [adminZone, setAdminZone] = useState<string>("Global Operations");
   const adminInitials = adminName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
 
   // --- States & Refs ---
@@ -41,6 +45,25 @@ export default function Header({ onOpenSidebar }: { onOpenSidebar: () => void })
           .replace("/", "")
           .replace("-", " ")
           .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  // --- 0. Fetch Real Identity from Firebase using Context ---
+  useEffect(() => {
+    const fetchAdminDetails = async () => {
+      if (!user?.email) return;
+      try {
+        const snap = await getDocs(collection(db, "admins"));
+        snap.forEach(doc => {
+          if (doc.data().email?.toLowerCase() === user.email?.toLowerCase()) {
+            setAdminName(doc.data().employeeName || user.email);
+            setAdminZone(doc.data().zoneName || "Global Operations");
+          }
+        });
+      } catch (error) {
+        console.error("Failed to fetch admin details for header", error);
+      }
+    };
+    fetchAdminDetails();
+  }, [user]);
 
   // --- 1. Master Firebase Listener ---
   useEffect(() => {
@@ -111,7 +134,6 @@ export default function Header({ onOpenSidebar }: { onOpenSidebar: () => void })
     const normalizedQuery = debouncedQuery.toLowerCase().trim();
     if (!normalizedQuery) return [];
 
-    // Group 1: Global Quick Searches
     const quickSearches = [
       {
         id: "quick-live",
@@ -131,7 +153,6 @@ export default function Header({ onOpenSidebar }: { onOpenSidebar: () => void })
       }
     ];
 
-    // Group 2: Exact Order Matches
     const matchedOrders = globalOrders
       .filter(o =>
         (o.orderNo || "").toLowerCase().includes(normalizedQuery) ||
@@ -148,7 +169,6 @@ export default function Header({ onOpenSidebar }: { onOpenSidebar: () => void })
         status: o.status,
       }));
 
-    // Group 3: ALL System Navigation Pages
     const systemPages = [
       { id: "page-1", group: "Navigation", type: "page", title: "Dashboard", path: "/", icon: Activity },
       { id: "page-2", group: "Navigation", type: "page", title: "Live Orders", path: "/live-orders", icon: Box },
@@ -203,9 +223,17 @@ export default function Header({ onOpenSidebar }: { onOpenSidebar: () => void })
     }
   };
 
-  const handleLogout = () => {
-    sessionStorage.clear();
-    navigate("/login");
+  const handleLogout = async () => {
+    try {
+      if (logout) {
+        await logout(); // Hook into your AuthContext logout method
+      } else {
+        sessionStorage.clear();
+      }
+      navigate("/login");
+    } catch (error) {
+      console.error("Logout failed", error);
+    }
   };
 
   return (
