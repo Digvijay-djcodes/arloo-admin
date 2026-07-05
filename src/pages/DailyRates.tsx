@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/context/AuthContext"; 
 import { ratesService } from "@/services/rates.service";
 import { db } from "@/lib/firebase"; 
-import { collection, collectionGroup, query, where, getDocs, writeBatch } from "firebase/firestore";
+import { collection, collectionGroup, query, where, getDocs, writeBatch, doc } from "firebase/firestore";
 import { MapPin, Clock, CheckCircle2, Search, AlertCircle, Save, IndianRupee, Info, CalendarClock, ChevronDown } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ export default function DailyRates() {
   const [rates, setRates] = useState({ broilerArlo: "", broilerMarket: "", eggArlo: "", eggMarket: "" });
   
   const [zoneMeta, setZoneMeta] = useState<{
-    stateName: string; districtName: string; updatedAt: number | null; updatedBy: string; lastTargetDateUpdated: string; 
+    stateCode: string; stateName: string; districtCode: string; districtName: string; updatedAt: number | null; updatedBy: string; lastTargetDateUpdated: string; 
   } | null>(null);
 
   const [isSaving, setIsSaving] = useState(false);
@@ -61,7 +61,9 @@ export default function DailyRates() {
       try {
         const ratesSnapshot = await getDocs(collection(db, "rates")); 
         const districts = ratesSnapshot.docs.map(doc => ({
-          id: doc.id, districtName: doc.data().districtName || "Unknown", stateName: doc.data().stateName || "Unknown"
+          id: doc.id, 
+          districtName: doc.data().districtName || "Unknown", 
+          stateName: doc.data().stateName || "Unknown"
         }));
         setAvailableDistricts(districts);
       } catch {
@@ -88,8 +90,13 @@ export default function DailyRates() {
           eggArlo: data.eggArlo?.toString() || "", eggMarket: data.eggMarket?.toString() || ""
         });
         setZoneMeta({
-          stateName: data.stateName || "Unknown State", districtName: data.districtName || "Unknown District",
-          updatedAt: data.updatedAt || null, updatedBy: data.updatedBy || "Unknown", lastTargetDateUpdated: data.lastTargetDateUpdated || "" 
+          stateCode: data.stateCode || "",
+          stateName: data.stateName || "Unknown State", 
+          districtCode: data.districtCode || "",
+          districtName: data.districtName || "Unknown District",
+          updatedAt: data.updatedAt || null, 
+          updatedBy: data.updatedBy || "Unknown", 
+          lastTargetDateUpdated: data.lastTargetDateUpdated || "" 
         });
         setMessage({ text: "", type: "" });
       } else {
@@ -119,13 +126,11 @@ export default function DailyRates() {
       if (!updatedDatesArray.includes(formattedTargetDate)) updatedDatesArray.push(formattedTargetDate);
       const newTargetDateString = updatedDatesArray.slice(-5).join(", ");
 
-      // 1. UPDATE RATES DOCUMENT
       await ratesService.updateDailyRates(docId, {
         broilerArlo: Number(rates.broilerArlo), broilerMarket: Number(rates.broilerMarket),
         eggArlo: Number(rates.eggArlo), eggMarket: Number(rates.eggMarket), lastTargetDateUpdated: newTargetDateString 
       }, adminName); 
 
-      // 2. FRONTEND BATCH SWEEP
       const ordersRef = collectionGroup(db, "orders");
       const q = query(ordersRef, where("delivery_date", "==", formattedTargetDate));
       const querySnapshot = await getDocs(q);
@@ -135,19 +140,13 @@ export default function DailyRates() {
 
       querySnapshot.forEach((orderDoc) => {
         const data = orderDoc.data();
-        
-        //  STRICT BUSINESS LOGIC: IGNORES PLACED
         const validStatuses = ["CONFIRMED", "ASSIGNED", "OUT_FOR_DELIVERY"];
         const currentStatus = String(data.status || "").toUpperCase();
         
-        if (!validStatuses.includes(currentStatus)) {
-           return; // JS strictly exits here. It CANNOT update the database if it is PLACED.
-        }
-
+        if (!validStatuses.includes(currentStatus)) return; 
+        
         const userId = String(data.userId || data.shopId || data.firebaseUid || "");
-        if (!userId.startsWith(docId)) {
-           return;
-        }
+        if (!userId.startsWith(docId)) return;
 
         const weight = Number(data.total_weight) || Number(data.weight) || 0;
         let newTotalCost = 0;
@@ -175,8 +174,26 @@ export default function DailyRates() {
         }
       });
 
+      const historyDocId = `${docId}_${formattedTargetDate.replace(/ /g, '-')}`;
+      const historyDocRef = doc(db, "rateHistory", historyDocId);
+      
+      batch.set(historyDocRef, {
+        rateDocId: docId,
+        districtCode: zoneMeta.districtCode,
+        districtName: zoneMeta.districtName,
+        stateCode: zoneMeta.stateCode,
+        stateName: zoneMeta.stateName,
+        targetDate: formattedTargetDate,
+        broilerArlo: Number(rates.broilerArlo),
+        broilerMarket: Number(rates.broilerMarket),
+        eggArlo: Number(rates.eggArlo),
+        eggMarket: Number(rates.eggMarket),
+        updatedAt: Date.now(),
+        updatedBy: adminName
+      });
+
       await batch.commit();
-      setMessage({ text: `Success: Rates synced and ${stampedCount} validated orders securely stamped.`, type: "success" });
+      setMessage({ text: `Success: Rates synced, history saved, and ${stampedCount} validated orders stamped.`, type: "success" });
       setTimeout(() => setMessage({ text: "", type: "" }), 5000);
     } catch (error) {
       console.error("Batch Update Error:", error);
@@ -211,7 +228,7 @@ export default function DailyRates() {
         </div>
 
         <form onSubmit={handleUpdate} className="space-y-6 relative z-20">
-          <Card className="rounded-[24px] border border-slate-200/80 shadow-sm overflow-visible">
+          <Card className="rounded-[24px] border border-slate-200/80 shadow-sm overflow-visible transition-shadow hover:shadow-md duration-300">
             <CardHeader className="border-b border-slate-100 bg-white pb-4 pt-5 px-6 rounded-t-[24px]">
               <CardTitle className="text-[13px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-orange-500" /> Target Configuration
@@ -221,25 +238,25 @@ export default function DailyRates() {
               
               <div className="flex flex-col lg:flex-row gap-5 items-start lg:items-center relative">
                 <div className="relative w-full lg:w-80 group" ref={dropdownRef}>
-                  <Search className="absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 group-focus-within:text-orange-500 transition-colors z-10" />
+                  <Search className="absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 group-focus-within:text-orange-500 transition-colors duration-300 z-10" />
                   <input 
                     type="text" value={searchQuery} onFocus={() => setIsDropdownOpen(true)}
                     onChange={(e) => {
                       setSearchQuery(e.target.value); setIsDropdownOpen(true);
                       if (docId) { setDocId(""); setZoneMeta(null); setRates({ broilerArlo: "", broilerMarket: "", eggArlo: "", eggMarket: "" }); }
                     }}
-                    className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-10 text-sm font-bold text-slate-800 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-500/20"
+                    className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-11 pr-10 text-sm font-medium text-slate-800 outline-none transition-all duration-300 placeholder:text-slate-400 focus:border-orange-400 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-orange-500/20"
                     placeholder="Search District or State..."
                   />
-                  <ChevronDown className={`absolute right-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 pointer-events-none transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`absolute right-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 pointer-events-none transition-transform duration-300 ${isDropdownOpen ? 'rotate-180 text-orange-500 scale-110' : ''}`} />
                   
                   {isDropdownOpen && (
-                    <div className="absolute top-full mt-2 w-full max-h-60 overflow-y-auto bg-white border rounded-xl shadow-xl z-50">
+                    <div className="absolute top-full mt-2 w-full max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 animate-in fade-in zoom-in-95 duration-200 stylish-scrollbar">
                       {filteredDistricts.length > 0 ? (
                         <div className="py-2">
                           {filteredDistricts.map((dist) => (
-                            <button key={dist.id} type="button" onClick={() => handleSelectDistrict(dist)} className="w-full text-left px-4 py-2.5 hover:bg-orange-50 outline-none group/item">
-                              <div className="flex justify-between items-center">
+                            <button key={dist.id} type="button" onClick={() => handleSelectDistrict(dist)} className="w-full text-left px-4 py-2.5 hover:bg-orange-50 outline-none group/item transition-all duration-200 active:scale-[0.98]">
+                              <div className="flex justify-between items-center group-hover/item:translate-x-1 transition-transform">
                                 <div>
                                   <p className="text-sm font-bold text-slate-800 group-hover/item:text-orange-700">{dist.districtName}</p>
                                   <p className="text-xs font-medium text-slate-400">{dist.stateName}</p>
@@ -279,17 +296,17 @@ export default function DailyRates() {
                       <CalendarClock className="w-3.5 h-3.5" /> Select Target Delivery Date
                     </label>
                     <div className="flex gap-4">
-                      <button type="button" onClick={() => setTargetDay("tomorrow")} className={`flex-1 h-12 rounded-xl border text-sm font-black uppercase tracking-wider transition-all duration-300 ${targetDay === "tomorrow" ? "bg-orange-50 border-orange-500 text-orange-700 ring-1 ring-orange-500" : "bg-white border-slate-200 text-slate-500"}`}>
+                      <button type="button" onClick={() => setTargetDay("tomorrow")} className={`flex-1 h-12 rounded-xl border text-sm font-black uppercase tracking-wider transition-all duration-300 ease-out active:scale-[0.97] ${targetDay === "tomorrow" ? "bg-orange-50 border-orange-500 text-orange-700 ring-1 ring-orange-500 shadow-sm" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:shadow-sm"}`}>
                         Tomorrow ({dateStrings.tomorrow})
                       </button>
-                      <button type="button" onClick={() => setTargetDay("today")} className={`flex-1 h-12 rounded-xl border text-sm font-black uppercase tracking-wider transition-all duration-300 ${targetDay === "today" ? "bg-orange-50 border-orange-500 text-orange-700 ring-1 ring-orange-500" : "bg-white border-slate-200 text-slate-500"}`}>
+                      <button type="button" onClick={() => setTargetDay("today")} className={`flex-1 h-12 rounded-xl border text-sm font-black uppercase tracking-wider transition-all duration-300 ease-out active:scale-[0.97] ${targetDay === "today" ? "bg-orange-50 border-orange-500 text-orange-700 ring-1 ring-orange-500 shadow-sm" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:shadow-sm"}`}>
                         Today ({dateStrings.today})
                       </button>
                     </div>
                   </div>
 
                   {isAlreadyUpdated && (
-                    <div className="bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-xl flex items-start gap-3 shadow-sm">
+                    <div className="bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-xl flex items-start gap-3 shadow-sm transition-all animate-in fade-in zoom-in-95">
                       <Info className="w-5 h-5 shrink-0 mt-0.5 text-amber-500" />
                       <div>
                         <p className="text-sm font-black tracking-tight">ALREADY UPDATED</p>
@@ -299,7 +316,7 @@ export default function DailyRates() {
                   )}
 
                   {isEmergency && (
-                    <div className="bg-rose-50 border border-rose-200 text-rose-700 p-4 rounded-xl flex items-start gap-3 animate-pulse shadow-sm">
+                    <div className="bg-rose-50 border border-rose-200 text-rose-700 p-4 rounded-xl flex items-start gap-3 animate-pulse shadow-sm transition-all">
                       <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-rose-500" />
                       <div>
                         <p className="text-sm font-black tracking-tight">🚨 CRITICAL: MISSED UPDATE</p>
@@ -313,48 +330,48 @@ export default function DailyRates() {
           </Card>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 transition-all duration-500" style={{ opacity: zoneMeta ? 1 : 0.4, pointerEvents: zoneMeta ? "auto" : "none" }}>
-            <Card className="rounded-[24px] border border-slate-200/80 shadow-sm overflow-hidden">
+            <Card className="rounded-[24px] border border-slate-200/80 shadow-sm overflow-hidden transition-shadow hover:shadow-md duration-300">
               <CardHeader className="bg-white border-b border-slate-100 pb-4 pt-5 px-6">
-                <CardTitle className="flex items-center gap-2 text-[13px] font-black uppercase text-slate-800"><span className="text-orange-500 text-lg">🐔</span> Broiler Rates</CardTitle>
+                <CardTitle className="flex items-center gap-2 text-[13px] font-black uppercase text-slate-800"><span className="text-orange-500 text-lg transition-transform hover:scale-110">🐔</span> Broiler Rates</CardTitle>
               </CardHeader>
               <CardContent className="p-6 bg-slate-50/50">
                 <div className="grid grid-cols-2 gap-5">
                   <div className="space-y-2">
                     <label className="text-[11px] font-black uppercase text-slate-400 pl-1">ARLO Rate</label>
                     <div className="relative group">
-                      <IndianRupee className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-orange-500" size={16} />
-                      <input type="number" value={rates.broilerArlo} onChange={(e) => setRates({...rates, broilerArlo: e.target.value})} className="h-12 w-full rounded-xl border border-slate-200 pl-10 pr-4 font-black text-slate-900 focus:border-orange-400 focus:ring-2 focus:ring-orange-500/20" placeholder="0" />
+                      <IndianRupee className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-orange-500 transition-colors duration-300" size={16} />
+                      <input type="number" value={rates.broilerArlo} onChange={(e) => setRates({...rates, broilerArlo: e.target.value})} className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-10 pr-4 font-black text-slate-900 outline-none transition-all duration-300 placeholder:text-slate-400 focus:border-orange-400 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-orange-500/20" placeholder="0" />
                     </div>
                   </div>
                   <div className="space-y-2">
                     <label className="text-[11px] font-black uppercase text-slate-400 pl-1">Market Rate</label>
                     <div className="relative group">
-                      <IndianRupee className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-slate-900" size={16} />
-                      <input type="number" value={rates.broilerMarket} onChange={(e) => setRates({...rates, broilerMarket: e.target.value})} className="h-12 w-full rounded-xl border border-slate-200 pl-10 pr-4 font-black text-slate-900 focus:border-slate-400 focus:ring-2 focus:ring-slate-500/10" placeholder="0" />
+                      <IndianRupee className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-slate-900 transition-colors duration-300" size={16} />
+                      <input type="number" value={rates.broilerMarket} onChange={(e) => setRates({...rates, broilerMarket: e.target.value})} className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-10 pr-4 font-black text-slate-900 outline-none transition-all duration-300 placeholder:text-slate-400 focus:border-slate-400 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-slate-500/10" placeholder="0" />
                     </div>
                   </div>
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="rounded-[24px] border border-slate-200/80 shadow-sm overflow-hidden">
+            <Card className="rounded-[24px] border border-slate-200/80 shadow-sm overflow-hidden transition-shadow hover:shadow-md duration-300">
               <CardHeader className="bg-white border-b border-slate-100 pb-4 pt-5 px-6">
-                <CardTitle className="flex items-center gap-2 text-[13px] font-black uppercase text-slate-800"><span className="text-orange-500 text-lg">🥚</span> Egg Rates</CardTitle>
+                <CardTitle className="flex items-center gap-2 text-[13px] font-black uppercase text-slate-800"><span className="text-orange-500 text-lg transition-transform hover:scale-110">🥚</span> Egg Rates</CardTitle>
               </CardHeader>
               <CardContent className="p-6 bg-slate-50/50">
                 <div className="grid grid-cols-2 gap-5">
                   <div className="space-y-2">
                     <label className="text-[11px] font-black uppercase text-slate-400 pl-1">ARLO Rate</label>
                     <div className="relative group">
-                      <IndianRupee className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-orange-500" size={16} />
-                      <input type="number" value={rates.eggArlo} onChange={(e) => setRates({...rates, eggArlo: e.target.value})} className="h-12 w-full rounded-xl border border-slate-200 pl-10 pr-4 font-black text-slate-900 focus:border-orange-400 focus:ring-2 focus:ring-orange-500/20" placeholder="0" />
+                      <IndianRupee className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-orange-500 transition-colors duration-300" size={16} />
+                      <input type="number" value={rates.eggArlo} onChange={(e) => setRates({...rates, eggArlo: e.target.value})} className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-10 pr-4 font-black text-slate-900 outline-none transition-all duration-300 placeholder:text-slate-400 focus:border-orange-400 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-orange-500/20" placeholder="0" />
                     </div>
                   </div>
                   <div className="space-y-2">
                     <label className="text-[11px] font-black uppercase text-slate-400 pl-1">Market Rate</label>
                     <div className="relative group">
-                      <IndianRupee className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-slate-900" size={16} />
-                      <input type="number" value={rates.eggMarket} onChange={(e) => setRates({...rates, eggMarket: e.target.value})} className="h-12 w-full rounded-xl border border-slate-200 pl-10 pr-4 font-black text-slate-900 focus:border-slate-400 focus:ring-2 focus:ring-slate-500/10" placeholder="0" />
+                      <IndianRupee className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-slate-900 transition-colors duration-300" size={16} />
+                      <input type="number" value={rates.eggMarket} onChange={(e) => setRates({...rates, eggMarket: e.target.value})} className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-10 pr-4 font-black text-slate-900 outline-none transition-all duration-300 placeholder:text-slate-400 focus:border-slate-400 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-slate-500/10" placeholder="0" />
                     </div>
                   </div>
                 </div>
@@ -365,13 +382,18 @@ export default function DailyRates() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-4">
             <div className="w-full sm:w-2/3 h-12 flex items-center">
               {message.text && (
-                <span className={`flex h-full w-full sm:w-auto items-center gap-2 px-5 rounded-xl border ${message.type === "error" ? "bg-rose-50 border-rose-200 text-rose-700" : "bg-emerald-50 border-emerald-200 text-emerald-700"} text-[13px] font-bold`}>
+                <span className={`flex h-full w-full sm:w-auto items-center gap-2 px-5 rounded-xl border ${message.type === "error" ? "bg-rose-50 border-rose-200 text-rose-700" : "bg-emerald-50 border-emerald-200 text-emerald-700"} text-[13px] font-bold animate-in fade-in zoom-in-95`}>
                   {message.type === "error" ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />} {message.text}
                 </span>
               )}
             </div>
-            <Button type="submit" disabled={isSaving || !zoneMeta} className="group w-full sm:w-auto rounded-xl bg-orange-500 text-white shadow-md hover:bg-orange-600 h-12 px-8 font-black disabled:opacity-50">
-              <Save className="mr-2 h-5 w-5 group-hover:scale-110 transition-transform" /> {isSaving ? "SYNCING..." : "UPDATE LIVE RATES & STAMP ORDERS"}
+            <Button 
+              type="submit" 
+              disabled={isSaving || !zoneMeta} 
+              className="group w-full sm:w-auto rounded-xl bg-orange-500 text-white shadow-md hover:bg-orange-600 hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-300 ease-out h-12 px-8 font-black disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:scale-100 disabled:hover:shadow-md"
+            >
+              <Save className="mr-2 h-5 w-5 transition-transform duration-300 group-hover:-translate-y-0.5" /> 
+              {isSaving ? "SYNCING..." : "UPDATE LIVE RATES & STAMP ORDERS"}
             </Button>
           </div>
         </form>
