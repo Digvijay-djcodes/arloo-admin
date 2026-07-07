@@ -329,7 +329,7 @@ export default function OrderHistory() {
                       <TableHead className="w-[12%] min-w-[120px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Product</TableHead>
                       <TableHead className="w-[10%] min-w-[100px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Type</TableHead>
                       <TableHead className="w-[11%] min-w-[110px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Payment</TableHead>
-                      <TableHead className="text-right pr-6 w-[10%] min-w-[100px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Amount</TableHead>
+                      <TableHead className="pr-6 w-[10%] min-w-[100px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Amount</TableHead>
                       <TableHead className="w-[8%] min-w-[90px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Date</TableHead>
                       <TableHead className="w-[8%] min-w-[100px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Status</TableHead>
                       <TableHead className="pr-6 w-[4%] min-w-[80px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Actions</TableHead>
@@ -355,7 +355,7 @@ export default function OrderHistory() {
                           <TableCell className="py-4 font-bold text-slate-600">{getProductDisplay(order)}</TableCell>
                           <TableCell className="py-4 font-bold text-slate-600">{getTypeDisplay(order)}</TableCell>
                           <TableCell className="py-4 font-bold text-slate-600">{order.payment_method}</TableCell>
-                          <TableCell className="py-4 pr-6 text-right font-black text-slate-900 text-[15px]">
+                          <TableCell className="py-4 pr-6  font-black text-slate-900 text-[15px]">
                             ₹{Number(String(order.total_cost).replace("₹", "").replaceAll(",", "")).toLocaleString("en-IN")}
                           </TableCell>
                           <TableCell className="py-4 font-bold text-slate-600">{order.delivery_date}</TableCell>
