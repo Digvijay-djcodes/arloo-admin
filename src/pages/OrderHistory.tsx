@@ -138,7 +138,6 @@ export default function OrderHistory() {
       case "THIS_MONTH": return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
       case "CUSTOM": {
         if (!fromDate || !toDate) return false;
-        if (!order.updatedAt) return false;
         const orderDate = new Date(order.delivery_date);
         const from = new Date(fromDate);
         const to = new Date(toDate);
@@ -157,7 +156,12 @@ export default function OrderHistory() {
     const matchesShop = shopFilter === "ALL" ? true : order.shopName === shopFilter;
     const matchesPayment = paymentFilter === "ALL" ? true : order.payment_method === paymentFilter;
     return matchesSearch && matchesStatus && matchesProduct && matchesShop && matchesPayment;
-  }).sort((a, b) => new Date(b.delivery_date).getTime() - new Date(a.delivery_date).getTime());
+  }).sort((a, b) => {
+    // FIX: Sort exactly by the millisecond it was updated/delivered, falling back to creation time
+    const timeB = b.updatedAt ? new Date(b.updatedAt).getTime() : new Date(b.createdAt || 0).getTime();
+    const timeA = a.updatedAt ? new Date(a.updatedAt).getTime() : new Date(a.createdAt || 0).getTime();
+    return timeB - timeA;
+  });
 
   const deliveredOrders = filteredOrders.filter((o) => o.status === "DELIVERED").length;
   const cancelledOrders = filteredOrders.filter((o) => o.status === "CANCELLED").length;
