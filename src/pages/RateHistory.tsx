@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { collection, query, where, orderBy, onSnapshot, getDocs } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { 
   History, Calendar, MapPin, Search, ChevronDown, 
@@ -24,9 +24,9 @@ interface RateHistoryRecord {
 }
 
 export default function RateHistory() {
-  const [districts, setDistricts] = useState<{ id: string, name: string, state: string }[]>([]);
+  const [districts, setDistricts] = useState<{ id: string, name: string, state: string, stateCode: string, districtCode: string }[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDistrict, setSelectedDistrict] = useState<{ id: string, name: string } | null>(null);
+  const [selectedDistrict, setSelectedDistrict] = useState<{ id: string, name: string, stateCode: string, districtCode: string } | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -40,7 +40,9 @@ export default function RateHistory() {
         const dists = snap.docs.map(doc => ({
           id: doc.id,
           name: doc.data().districtName || "Unknown",
-          state: doc.data().stateName || "Unknown"
+          state: doc.data().stateName || "Unknown",
+          stateCode: doc.data().stateCode || "",
+          districtCode: doc.data().districtCode || ""
         }));
         setDistricts(dists);
       } catch (error) {
@@ -60,16 +62,17 @@ export default function RateHistory() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  // ─────────────────────────────────────────────────────────────────
+  // NEW HIERARCHICAL ARCHITECTURE DB FETCH
+  // Path: rateHistory / {stateCode} / districts / {districtCode} / history
+  // ─────────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!selectedDistrict) return;
+    if (!selectedDistrict || !selectedDistrict.stateCode || !selectedDistrict.districtCode) return;
     setLoading(true);
     
-    const historyRef = collection(db, "rateHistory");
-    const q = query(
-      historyRef, 
-      where("rateDocId", "==", selectedDistrict.id),
-      orderBy("updatedAt", "desc")
-    );
+    // We now point DIRECTLY to the nested history collection for this specific district
+    const historyRef = collection(db, "rateHistory", selectedDistrict.stateCode, "districts", selectedDistrict.districtCode, "history");
+    const q = query(historyRef, orderBy("updatedAt", "desc"));
     
     const unsubscribe = onSnapshot(q, (snap) => {
       const records = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RateHistoryRecord));
@@ -87,8 +90,8 @@ export default function RateHistory() {
     d.name.toLowerCase().includes(searchQuery.toLowerCase()) || d.state.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const handleSelectDistrict = (dist: { id: string, name: string, state: string }) => {
-    setSelectedDistrict({ id: dist.id, name: dist.name });
+  const handleSelectDistrict = (dist: { id: string, name: string, state: string, stateCode: string, districtCode: string }) => {
+    setSelectedDistrict({ id: dist.id, name: dist.name, stateCode: dist.stateCode, districtCode: dist.districtCode });
     setSearchQuery(`${dist.name}, ${dist.state}`);
     setIsDropdownOpen(false);
   };

@@ -46,11 +46,11 @@ export default function DailyRates() {
         const snap = await getDocs(collection(db, "admins"));
         snap.forEach(doc => {
           if (doc.data().email?.toLowerCase() === user.email?.toLowerCase()) {
-            setAdminName(doc.data().employeeName || user.email);
+            setAdminName(doc.data().employeeName || user.email?.split('@')[0] || "Admin");
           }
         });
       } catch {
-        setAdminName(user.email || "Admin");
+        setAdminName(user.email?.split('@')[0] || "Admin");
       }
     };
     fetchRealName();
@@ -110,8 +110,8 @@ export default function DailyRates() {
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!zoneMeta || !dateStrings.today) {
-      setMessage({ text: "System not fully initialized.", type: "error" });
+    if (!zoneMeta || !zoneMeta.stateCode || !zoneMeta.districtCode || !dateStrings.today) {
+      setMessage({ text: "System not fully initialized or missing zone codes.", type: "error" });
       return;
     }
 
@@ -140,7 +140,7 @@ export default function DailyRates() {
 
       querySnapshot.forEach((orderDoc) => {
         const data = orderDoc.data();
-        const validStatuses = ["CONFIRMED", "ASSIGNED", "OUT_FOR_DELIVERY"];
+        const validStatuses = ["CONFIRMED", "ASSIGNED", "OUT_FOR_DELIVERY","DELIVERED"];
         const currentStatus = String(data.status || "").toUpperCase();
         
         if (!validStatuses.includes(currentStatus)) return; 
@@ -174,8 +174,12 @@ export default function DailyRates() {
         }
       });
 
-      const historyDocId = `${docId}_${formattedTargetDate.replace(/ /g, '-')}`;
-      const historyDocRef = doc(db, "rateHistory", historyDocId);
+      // ─────────────────────────────────────────────────────────────────
+      // NEW HIERARCHICAL ARCHITECTURE DB WRITE
+      // Path: rateHistory / {stateCode} / districts / {districtCode} / history / {date}
+      // ─────────────────────────────────────────────────────────────────
+      const historyDocId = formattedTargetDate.replace(/ /g, '-');
+      const historyDocRef = doc(db, "rateHistory", zoneMeta.stateCode, "districts", zoneMeta.districtCode, "history", historyDocId);
       
       batch.set(historyDocRef, {
         rateDocId: docId,
@@ -193,7 +197,7 @@ export default function DailyRates() {
       });
 
       await batch.commit();
-      setMessage({ text: `Success: Rates synced, history saved, and ${stampedCount} validated orders stamped.`, type: "success" });
+      setMessage({ text: `Success: Rates synced to ${zoneMeta.stateName} archive, and ${stampedCount} orders stamped.`, type: "success" });
       setTimeout(() => setMessage({ text: "", type: "" }), 5000);
     } catch (error) {
       console.error("Batch Update Error:", error);
@@ -245,7 +249,7 @@ export default function DailyRates() {
                       setSearchQuery(e.target.value); setIsDropdownOpen(true);
                       if (docId) { setDocId(""); setZoneMeta(null); setRates({ broilerArlo: "", broilerMarket: "", eggArlo: "", eggMarket: "" }); }
                     }}
-                    className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-11 pr-10 text-sm font-medium text-slate-800 outline-none transition-all duration-300 placeholder:text-slate-400 focus:border-orange-400 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-orange-500/20"
+                    className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-11 pr-10 text-sm font-medium text-slate-800 outline-none transition-all duration-300 placeholder:text-slate-400 focus:border-orange-400 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-orange-500/20 active:scale-[0.99]"
                     placeholder="Search District or State..."
                   />
                   <ChevronDown className={`absolute right-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 pointer-events-none transition-transform duration-300 ${isDropdownOpen ? 'rotate-180 text-orange-500 scale-110' : ''}`} />
