@@ -163,7 +163,7 @@ export default function OrderDetails() {
         // Delivery = field verification: the partner physically stood at the
         // shop. This (plus KYC) is what unlocks the buyer's credit line.
         const uid = (order as unknown as { firebaseUid?: string }).firebaseUid || "";
-        markShopFieldVerified(uid, currentAdminName).catch((e) =>
+        markShopFieldVerified(uid, adminName).catch((e) =>
           console.error("Field-verify write failed:", e)
         );
         return `Order #${order.orderNo} marked as delivered!`;
