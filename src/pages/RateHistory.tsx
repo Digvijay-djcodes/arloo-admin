@@ -1,36 +1,39 @@
-import React, { useState, useEffect, useRef } from "react";
-import { collection, query, orderBy, onSnapshot, getDocs } from "firebase/firestore";
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import { collection, query, onSnapshot, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { 
-  History, Calendar, MapPin, Search, ChevronDown, 
+  History, Calendar, MapPin, Search, ChevronDown,
   TrendingUp, TrendingDown, Minus, Loader2, Download
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-interface RateHistoryRecord {
-  id: string;
-  rateDocId: string;
-  districtCode: string;
-  districtName: string;
-  stateCode: string;
-  stateName: string;
-  targetDate: string;
-  updatedAt: number;
+interface RateData {
   broilerArlo: number;
   broilerMarket: number;
   eggArlo: number;
   eggMarket: number;
+  updatedAt: number;
   updatedBy: string;
+}
+
+interface RateHistoryBatch {
+  batchId: string;
+  startDate: string;
+  endDate: string;
+  districtCode: string;
+  stateCode: string;
+  rates?: Record<string, RateData>; 
+  [key: string]: any; // Allows for the bugged top-level "rates.Date" keys to be caught safely
 }
 
 export default function RateHistory() {
   const [districts, setDistricts] = useState<{ id: string, name: string, state: string, stateCode: string, districtCode: string }[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDistrict, setSelectedDistrict] = useState<{ id: string, name: string, stateCode: string, districtCode: string } | null>(null);
+  const [selectedDistrict, setSelectedDistrict] = useState<{ id: string, name: string, stateCode: string, districtCode: string, state: string } | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const [historyData, setHistoryData] = useState<RateHistoryRecord[]>([]);
+  const [historyData, setHistoryData] = useState<RateHistoryBatch[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -41,8 +44,8 @@ export default function RateHistory() {
           id: doc.id,
           name: doc.data().districtName || "Unknown",
           state: doc.data().stateName || "Unknown",
-          stateCode: doc.data().stateCode || "",
-          districtCode: doc.data().districtCode || ""
+          stateCode: doc.data().stateCode || "Unknown",
+          districtCode: doc.data().districtCode || doc.id
         }));
         setDistricts(dists);
       } catch (error) {
@@ -62,20 +65,18 @@ export default function RateHistory() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // ─────────────────────────────────────────────────────────────────
-  // NEW HIERARCHICAL ARCHITECTURE DB FETCH
-  // Path: rateHistory / {stateCode} / districts / {districtCode} / history
-  // ─────────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!selectedDistrict || !selectedDistrict.stateCode || !selectedDistrict.districtCode) return;
     setLoading(true);
     
-    // We now point DIRECTLY to the nested history collection for this specific district
-    const historyRef = collection(db, "rateHistory", selectedDistrict.stateCode, "districts", selectedDistrict.districtCode, "history");
-    const q = query(historyRef, orderBy("updatedAt", "desc"));
+    const stateDocId = `${selectedDistrict.state}_${selectedDistrict.stateCode}`.replace(/\s+/g, '_');
+    const distDocId = `${selectedDistrict.name}_${selectedDistrict.districtCode}`.replace(/\s+/g, '_');
+
+    const historyRef = collection(db, "rateHistory", stateDocId, "districts", distDocId, "weekly_batches");
+    const q = query(historyRef); 
     
     const unsubscribe = onSnapshot(q, (snap) => {
-      const records = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RateHistoryRecord));
+      const records = snap.docs.map(doc => doc.data() as RateHistoryBatch);
       setHistoryData(records);
       setLoading(false);
     }, (error) => {
@@ -86,13 +87,40 @@ export default function RateHistory() {
     return () => unsubscribe();
   }, [selectedDistrict]);
 
+  // FIX: This safely flattens BOTH the new proper map structure AND the accidental "rates.DATE" fields
+  const flattenedRates = useMemo(() => {
+    const allRates: (RateData & { dateStr: string })[] = [];
+    
+    historyData.forEach(batch => {
+      // 1. Process valid properly nested Maps
+      if (batch.rates) {
+        Object.entries(batch.rates).forEach(([dateStr, record]) => {
+          allRates.push({ dateStr, ...record });
+        });
+      }
+      
+      // 2. SAFETY NET: Process bugged top-level string fields from your prior update
+      Object.keys(batch).forEach(key => {
+        if (key.startsWith('rates.')) {
+          const dateStr = key.replace('rates.', '');
+          allRates.push({ dateStr, ...batch[key] });
+        }
+      });
+    });
+    
+    return allRates.sort((a, b) => new Date(b.dateStr).getTime() - new Date(a.dateStr).getTime());
+  }, [historyData]);
+
   const filteredDistricts = districts.filter(d => 
-    d.name.toLowerCase().includes(searchQuery.toLowerCase()) || d.state.toLowerCase().includes(searchQuery.toLowerCase())
+    d.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    d.state.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    d.districtCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    d.stateCode.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const handleSelectDistrict = (dist: { id: string, name: string, state: string, stateCode: string, districtCode: string }) => {
-    setSelectedDistrict({ id: dist.id, name: dist.name, stateCode: dist.stateCode, districtCode: dist.districtCode });
-    setSearchQuery(`${dist.name}, ${dist.state}`);
+    setSelectedDistrict({ id: dist.id, name: dist.name, stateCode: dist.stateCode, districtCode: dist.districtCode, state: dist.state });
+    setSearchQuery(`${dist.name} (${dist.districtCode})`);
     setIsDropdownOpen(false);
   };
 
@@ -103,17 +131,18 @@ export default function RateHistory() {
   };
 
   const formatTime = (timestamp: number) => {
+    if (!timestamp) return "N/A";
     return new Date(timestamp).toLocaleString('en-IN', {
       day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true
     });
   };
 
   const handleExportCSV = () => {
-    if (historyData.length === 0) return;
+    if (flattenedRates.length === 0) return;
     const headers = ["Effective Date", "Broiler (ARLO)", "Broiler (Market)", "Egg (ARLO)", "Egg (Market)", "Updated At", "Updated By"];
-    const csvRows = historyData.map((record) => {
+    const csvRows = flattenedRates.map((record) => {
       return [
-        `"${record.targetDate || "-"}"`,
+        `"${record.dateStr || "-"}"`,
         record.broilerArlo || 0,
         record.broilerMarket || 0,
         record.eggArlo || 0,
@@ -122,6 +151,7 @@ export default function RateHistory() {
         `"${record.updatedBy || "-"}"`
       ].join(",");
     });
+
     const csvString = [headers.join(","), ...csvRows].join("\n");
     const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -144,11 +174,11 @@ export default function RateHistory() {
               <History className="w-8 h-8 text-orange-500" />
               Rate History
             </h2>
-            <p className="mt-1 text-sm font-medium text-slate-500">Analyze historical pricing trends and market fluctuations live.</p>
+            <p className="mt-1 text-sm font-medium text-slate-500">Analyze historical pricing trends securely batched by week.</p>
           </div>
           <Button 
             onClick={handleExportCSV} 
-            disabled={historyData.length === 0 || loading} 
+            disabled={flattenedRates.length === 0 || loading} 
             className="group w-full sm:w-auto rounded-xl bg-orange-500 text-white shadow-md hover:bg-orange-600 hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-300 ease-out h-11 px-6 font-bold disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:scale-100 disabled:hover:shadow-md"
           >
             <Download className="mr-2 h-[18px] w-[18px] transition-transform duration-300 group-hover:-translate-y-0.5" /> Export CSV
@@ -158,7 +188,7 @@ export default function RateHistory() {
         <div className="bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-6 relative z-20 transition-shadow hover:shadow-md duration-300">
           <div className="flex flex-col md:flex-row gap-5 items-center">
             
-            <div className="relative w-full md:w-96 group" ref={dropdownRef}>
+            <div className="relative w-full md:w-[400px] group" ref={dropdownRef}>
               <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 block mb-2 pl-1">Select Zone</label>
               <div className="relative">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-slate-400 group-focus-within:text-orange-500 transition-colors duration-300 z-10" />
@@ -171,7 +201,7 @@ export default function RateHistory() {
                     setIsDropdownOpen(true);
                   }}
                   className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-11 pr-10 text-sm font-medium text-slate-800 outline-none transition-all duration-300 placeholder:text-slate-400 focus:border-orange-400 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-orange-500/20 active:scale-[0.99]"
-                  placeholder="Search District..."
+                  placeholder="Search District or State..."
                 />
                 <ChevronDown className={`absolute right-4 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-slate-400 transition-transform duration-300 ${isDropdownOpen ? 'rotate-180 text-orange-500 scale-110' : ''}`} />
               </div>
@@ -181,18 +211,18 @@ export default function RateHistory() {
                   {filteredDistricts.length > 0 ? (
                     <div className="py-2">
                       {filteredDistricts.map((dist) => (
-                        <button key={dist.id} type="button" onClick={() => handleSelectDistrict(dist)} className="w-full text-left px-4 py-2.5 hover:bg-orange-50 outline-none group/item transition-all duration-200 active:scale-[0.98]">
+                        <button key={dist.id} type="button" onClick={() => handleSelectDistrict(dist)} className="w-full text-left px-4 py-3 hover:bg-orange-50 outline-none group/item transition-all duration-200 active:scale-[0.98]">
                           <div className="flex justify-between items-center group-hover/item:translate-x-1 transition-transform">
                             <div>
-                              <p className="text-sm font-bold text-slate-800 group-hover/item:text-orange-700">{dist.name}</p>
-                              <p className="text-xs font-medium text-slate-400">{dist.state}</p>
+                              <p className="text-sm font-bold text-slate-800 group-hover/item:text-orange-700">{dist.name} <span className="text-slate-400 font-medium">({dist.districtCode})</span></p>
+                              <p className="text-xs font-medium text-slate-500 mt-0.5">{dist.state} <span className="text-slate-400">({dist.stateCode})</span></p>
                             </div>
                           </div>
                         </button>
                       ))}
                     </div>
                   ) : (
-                    <div className="px-4 py-6 text-center text-sm font-medium text-slate-500">No districts found.</div>
+                    <div className="px-4 py-6 text-center text-sm font-medium text-slate-500">No zones found.</div>
                   )}
                 </div>
               )}
@@ -207,18 +237,19 @@ export default function RateHistory() {
                     <MapPin className="w-5 h-5" />
                   </div>
                   <div>
+                    {/* UI FIX: Displaying both District Name and District Code */}
                     <p className="text-[12px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-2">
-                      Viewing Data For 
-                      <span className="flex items-center gap-1 normal-case text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[10px]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Live
+                      Viewing History For 
+                      <span className="flex items-center gap-1 normal-case text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-200 text-[11px] font-bold shadow-sm">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> {selectedDistrict.name} ({selectedDistrict.districtCode})
                       </span>
                     </p>
-                    <p className="text-lg font-black tracking-tight text-slate-900">{selectedDistrict.name} District</p>
+                    <p className="text-lg font-black tracking-tight text-slate-900">{selectedDistrict.state} ({selectedDistrict.stateCode})</p>
                   </div>
                 </div>
               ) : (
                 <div className="h-12 flex items-center text-[12px] font-black uppercase tracking-widest text-slate-400 mt-6">
-                  Select a district to view historical data
+                  Select a district to view batched history
                 </div>
               )}
             </div>
@@ -238,11 +269,11 @@ export default function RateHistory() {
               <p className="text-sm font-bold text-slate-500">No district selected</p>
               <p className="text-xs font-medium text-slate-400">Search and select a zone above to view its live pricing history.</p>
             </div>
-          ) : historyData.length === 0 ? (
+          ) : flattenedRates.length === 0 ? (
             <div className="h-64 flex flex-col items-center justify-center gap-2 bg-slate-50/50">
               <History className="h-10 w-10 text-slate-300 mb-2" />
-              <p className="text-sm font-bold text-slate-500">No historical records found</p>
-              <p className="text-xs font-medium text-slate-400">There is no rate history recorded for {selectedDistrict.name} yet.</p>
+              <p className="text-sm font-bold text-slate-500">No weekly batches found</p>
+              <p className="text-xs font-medium text-slate-400">There is no batched rate history recorded for {selectedDistrict.name} yet.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -259,17 +290,17 @@ export default function RateHistory() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {historyData.map((record, index) => {
-                    const prevRecord = historyData[index + 1]; 
+                  {flattenedRates.map((record, index) => {
+                    const prevRecord = flattenedRates[index + 1]; 
                     return (
                       <tr 
-                        key={record.id} 
+                        key={record.dateStr} 
                         className={`group border-b border-slate-100 transition-all duration-200 hover:bg-orange-50/50 ${index % 2 === 1 ? "bg-slate-50/30" : "bg-white"}`}
                       >
                         <td className="px-6 py-4 pl-8">
                           <div className="flex items-center gap-2">
                             <div className="w-2 h-2 rounded-full bg-orange-400 group-hover:animate-pulse"></div>
-                            <span className="font-black text-[14px] text-slate-900 group-hover:text-orange-600 transition-colors">{record.targetDate}</span>
+                            <span className="font-black text-[14px] text-slate-900 group-hover:text-orange-600 transition-colors">{record.dateStr}</span>
                           </div>
                         </td>
                         <td className="px-6 py-4">

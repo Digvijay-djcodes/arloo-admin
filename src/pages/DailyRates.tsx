@@ -13,10 +13,26 @@ const getFirebaseFormattedDate = (offsetDays: number) => {
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, ' '); 
 };
 
+const getBatchInfo = (dateString: string) => {
+  const date = new Date(dateString);
+  const day = date.getDay() || 7; 
+  const monday = new Date(date);
+  monday.setDate(date.getDate() - day + 1);
+  const sunday = new Date(date);
+  sunday.setDate(date.getDate() - day + 7);
+  
+  const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, ' ');
+  const mStr = fmt(monday);
+  const sStr = fmt(sunday);
+  
+  const batchId = `${mStr.split(' ').slice(0, 2).join('-')}-to-${sStr.split(' ').join('-')}`;
+  return { batchId, startDate: mStr, endDate: sStr };
+};
+
 export default function DailyRates() {
   const { user } = useAuth(); 
   
-  const [availableDistricts, setAvailableDistricts] = useState<{ id: string, districtName: string, stateName: string }[]>([]);
+  const [availableDistricts, setAvailableDistricts] = useState<{ id: string, districtName: string, stateName: string, stateCode: string }[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -44,13 +60,16 @@ export default function DailyRates() {
       if (!user?.email) return;
       try {
         const snap = await getDocs(collection(db, "admins"));
+        let found = false;
         snap.forEach(doc => {
           if (doc.data().email?.toLowerCase() === user.email?.toLowerCase()) {
             setAdminName(doc.data().employeeName || user.email?.split('@')[0] || "Admin");
+            found = true;
           }
         });
+        if (!found) setAdminName(user.displayName || user.email?.split('@')[0] || "Admin");
       } catch {
-        setAdminName(user.email?.split('@')[0] || "Admin");
+        setAdminName(user.displayName || user.email?.split('@')[0] || "Admin");
       }
     };
     fetchRealName();
@@ -63,7 +82,8 @@ export default function DailyRates() {
         const districts = ratesSnapshot.docs.map(doc => ({
           id: doc.id, 
           districtName: doc.data().districtName || "Unknown", 
-          stateName: doc.data().stateName || "Unknown"
+          stateName: doc.data().stateName || "Unknown",
+          stateCode: doc.data().stateCode || "Unknown"
         }));
         setAvailableDistricts(districts);
       } catch {
@@ -90,10 +110,10 @@ export default function DailyRates() {
           eggArlo: data.eggArlo?.toString() || "", eggMarket: data.eggMarket?.toString() || ""
         });
         setZoneMeta({
-          stateCode: data.stateCode || "",
-          stateName: data.stateName || "Unknown State", 
-          districtCode: data.districtCode || "",
-          districtName: data.districtName || "Unknown District",
+          stateCode: data.stateCode || "Unknown",
+          stateName: data.stateName || "Unknown", 
+          districtCode: data.districtCode || docId,
+          districtName: data.districtName || "Unknown",
           updatedAt: data.updatedAt || null, 
           updatedBy: data.updatedBy || "Unknown", 
           lastTargetDateUpdated: data.lastTargetDateUpdated || "" 
@@ -174,30 +194,36 @@ export default function DailyRates() {
         }
       });
 
-      // ─────────────────────────────────────────────────────────────────
-      // NEW HIERARCHICAL ARCHITECTURE DB WRITE
-      // Path: rateHistory / {stateCode} / districts / {districtCode} / history / {date}
-      // ─────────────────────────────────────────────────────────────────
-      const historyDocId = formattedTargetDate.replace(/ /g, '-');
-      const historyDocRef = doc(db, "rateHistory", zoneMeta.stateCode, "districts", zoneMeta.districtCode, "history", historyDocId);
+      const { batchId, startDate, endDate } = getBatchInfo(formattedTargetDate);
       
-      batch.set(historyDocRef, {
-        rateDocId: docId,
+      const stateDocId = `${zoneMeta.stateName}_${zoneMeta.stateCode}`.replace(/\s+/g, '_');
+      const distDocId = `${zoneMeta.districtName}_${zoneMeta.districtCode}`.replace(/\s+/g, '_');
+
+      const batchDocRef = doc(db, "rateHistory", stateDocId, "districts", distDocId, "weekly_batches", batchId);
+      
+      // FIX: Proper map nesting to avoid literal dot-notation string keys
+      batch.set(batchDocRef, {
+        batchId: batchId,
+        startDate: startDate,
+        endDate: endDate,
         districtCode: zoneMeta.districtCode,
         districtName: zoneMeta.districtName,
         stateCode: zoneMeta.stateCode,
         stateName: zoneMeta.stateName,
-        targetDate: formattedTargetDate,
-        broilerArlo: Number(rates.broilerArlo),
-        broilerMarket: Number(rates.broilerMarket),
-        eggArlo: Number(rates.eggArlo),
-        eggMarket: Number(rates.eggMarket),
-        updatedAt: Date.now(),
-        updatedBy: adminName
-      });
+        rates: {
+          [formattedTargetDate]: {
+            broilerArlo: Number(rates.broilerArlo),
+            broilerMarket: Number(rates.broilerMarket),
+            eggArlo: Number(rates.eggArlo),
+            eggMarket: Number(rates.eggMarket),
+            updatedAt: Date.now(),
+            updatedBy: adminName
+          }
+        }
+      }, { merge: true });
 
       await batch.commit();
-      setMessage({ text: `Success: Rates synced to ${zoneMeta.stateName} archive, and ${stampedCount} orders stamped.`, type: "success" });
+      setMessage({ text: `Success: Rates batched to ${batchId} archive, and ${stampedCount} orders stamped.`, type: "success" });
       setTimeout(() => setMessage({ text: "", type: "" }), 5000);
     } catch (error) {
       console.error("Batch Update Error:", error);
@@ -208,12 +234,15 @@ export default function DailyRates() {
   };
 
   const filteredDistricts = availableDistricts.filter(d => 
-    d.districtName.toLowerCase().includes(searchQuery.toLowerCase()) || d.stateName.toLowerCase().includes(searchQuery.toLowerCase()) || d.id.includes(searchQuery)
+    d.districtName.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    d.stateName.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    d.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    d.stateCode.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const handleSelectDistrict = (district: { id: string, districtName: string, stateName: string }) => {
+  const handleSelectDistrict = (district: { id: string, districtName: string, stateName: string, stateCode: string }) => {
     setDocId(district.id);
-    setSearchQuery(`${district.districtName}, ${district.stateName}`);
+    setSearchQuery(`${district.districtName} (${district.id})`);
     setIsDropdownOpen(false);
   };
 
@@ -259,13 +288,12 @@ export default function DailyRates() {
                       {filteredDistricts.length > 0 ? (
                         <div className="py-2">
                           {filteredDistricts.map((dist) => (
-                            <button key={dist.id} type="button" onClick={() => handleSelectDistrict(dist)} className="w-full text-left px-4 py-2.5 hover:bg-orange-50 outline-none group/item transition-all duration-200 active:scale-[0.98]">
+                            <button key={dist.id} type="button" onClick={() => handleSelectDistrict(dist)} className="w-full text-left px-4 py-3 hover:bg-orange-50 outline-none group/item transition-all duration-200 active:scale-[0.98]">
                               <div className="flex justify-between items-center group-hover/item:translate-x-1 transition-transform">
                                 <div>
-                                  <p className="text-sm font-bold text-slate-800 group-hover/item:text-orange-700">{dist.districtName}</p>
-                                  <p className="text-xs font-medium text-slate-400">{dist.stateName}</p>
+                                  <p className="text-sm font-bold text-slate-800 group-hover/item:text-orange-700">{dist.districtName} <span className="text-slate-400 font-medium">({dist.id})</span></p>
+                                  <p className="text-xs font-medium text-slate-500 mt-0.5">{dist.stateName} <span className="text-slate-400">({dist.stateCode})</span></p>
                                 </div>
-                                <span className="text-[10px] font-black uppercase text-slate-300 bg-slate-100 px-2 py-1 rounded-md">{dist.id}</span>
                               </div>
                             </button>
                           ))}
@@ -281,7 +309,7 @@ export default function DailyRates() {
                   {zoneMeta ? (
                     <div className="h-full bg-emerald-50 border border-emerald-200 px-5 rounded-xl flex justify-between items-center shadow-sm">
                       <div className="flex flex-col justify-center">
-                        <p className="text-[14px] font-black text-emerald-900 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> District Selected</p>
+                        <p className="text-[14px] font-black text-emerald-900 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> {zoneMeta.districtName} Selected</p>
                         <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-600/80 flex items-center gap-1 mt-0.5">
                           <Clock className="w-[10px] h-[10px]" /> Last Sync: {zoneMeta.updatedAt ? new Date(zoneMeta.updatedAt).toLocaleTimeString() : "Never"}
                         </p>
