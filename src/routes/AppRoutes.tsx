@@ -12,6 +12,8 @@ import Profile from "@/pages/Profile";
 import RateHistory from "@/pages/RateHistory";
 import Settings from "@/pages/Settings";
 import DailyRates from "@/pages/DailyRates";
+import PaymentHistory from "@/pages/PaymentHistory";
+import TodayTransactions from "@/pages/TodayTransactions";
 
 export default function AppRoutes() {
   return (
@@ -52,6 +54,8 @@ export default function AppRoutes() {
           <Route path="/rate-history" element={<RateHistory />} />
           <Route path="/settings" element={<Settings/>} />
           <Route path="/daily-rates" element={<DailyRates/>} />
+          <Route path="/payment-history" element={<PaymentHistory />} />
+          <Route path="/today-transactions" element={<TodayTransactions />} />
         </Route>
       </Routes>
     </BrowserRouter>

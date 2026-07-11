@@ -36,6 +36,16 @@ export const navigation = [
     icon: History,
   },
   {
+    label: "Today's Transactions",
+    path: "/today-transactions",
+    icon: IndianRupee,
+  },
+  {
+    label: "Payment History",
+    path: "/payment-history",
+    icon: History,
+  },
+  {
     label: "Shops & Restaurants",
     path: "/shops",
     icon: Store,
