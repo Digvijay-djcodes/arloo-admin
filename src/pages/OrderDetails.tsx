@@ -27,10 +27,11 @@ const formatCurrency = (amount: string | number | undefined) => {
   return `₹${num.toLocaleString("en-IN")}`;
 };
 
+// FIX: Increased gap slightly (gap-1.5) and changed leading-tight to leading-relaxed for proper multi-line spacing
 const DataField = ({ label, value, highlight = false }: { label: string, value: React.ReactNode, highlight?: boolean }) => (
-  <div className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1.5">
     <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</span>
-    <span className={`text-[14px] ${highlight ? 'font-black text-slate-900' : 'font-bold text-slate-700'} truncate`}>
+    <span className={`text-[14px] leading-relaxed ${highlight ? 'font-black text-slate-900' : 'font-bold text-slate-700'} break-words`}>
       {value || <span className="text-slate-300 italic">-</span>}
     </span>
   </div>
