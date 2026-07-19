@@ -89,14 +89,12 @@ export default function TodayTransactions() {
   const [loading, setLoading] = useState(true);
 
   const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
-  
   // All Filters
   const [search, setSearch] = useState("");
   const [shopFilter, setShopFilter] = useState("ALL");
   const [productFilter, setProductFilter] = useState("ALL");
   const [paymentFilter, setPaymentFilter] = useState("ALL");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
@@ -111,8 +109,8 @@ export default function TodayTransactions() {
   const parseAmount = (val: string | number | undefined) => Number(String(val || 0).replace(/[^0-9.-]+/g, "")) || 0;
 
   // Reset pagination when any filter changes
-  useEffect(() => { 
-    setCurrentPage(1); 
+  useEffect(() => {
+    setCurrentPage(1);
   }, [activeTab, search, shopFilter, productFilter, paymentFilter]);
 
   const todayStr = useMemo(() => {
@@ -132,16 +130,13 @@ export default function TodayTransactions() {
   const searchedAndFiltered = useMemo(() => {
     return todayDeliveredOrders.filter((order) => {
       const query = search.toLowerCase();
-      const matchesSearch = 
-        order.orderNo?.toLowerCase().includes(query) || 
-        order.shopName?.toLowerCase().includes(query) || 
+      const matchesSearch =
+        order.orderNo?.toLowerCase().includes(query) ||
+        order.shopName?.toLowerCase().includes(query) ||
         order.ownerPhone?.includes(query);
-      
       const matchesShop = shopFilter === "ALL" ? true : order.shopName === shopFilter;
-      
       const productType = order.chicken_type || order.order_type || "-";
       const matchesProduct = productFilter === "ALL" ? true : productType === productFilter;
-      
       // Payment filter is only heavily relevant in the CLEARED tab, but applied globally here
       const method = String(order.payment_method).toUpperCase();
       const matchesPayment = activeTab === "PENDING" || paymentFilter === "ALL" ? true : method === paymentFilter;
@@ -155,11 +150,10 @@ export default function TodayTransactions() {
   }, [todayDeliveredOrders, search, shopFilter, productFilter, paymentFilter, activeTab]);
 
   // 3. Business Logic Splits
-  const pendingOrders = searchedAndFiltered.filter(o => o.paymentSettled === false && String(o.payment_method).toUpperCase() !== "PAY LATER");
-  const clearedOrders = searchedAndFiltered.filter(o => o.paymentSettled === true || String(o.payment_method).toUpperCase() === "PAY LATER");
+  const pendingOrders = searchedAndFiltered.filter(o => o.paymentSettled === false && String(o.payment_method).toUpperCase() !== "PAY LATER" && o.paymentStatus !== "Added to Credit");
+  const clearedOrders = searchedAndFiltered.filter(o => o.paymentSettled === true || String(o.payment_method).toUpperCase() === "PAY LATER" || o.paymentStatus === "Added to Credit");
 
   const activeData = activeTab === "PENDING" ? pendingOrders : clearedOrders;
-  
   const pendingAmount = pendingOrders.reduce((sum, o) => sum + parseAmount(o.total_cost), 0);
   const clearedAmount = clearedOrders.reduce((sum, o) => sum + parseAmount(o.total_cost), 0);
 
@@ -172,18 +166,16 @@ export default function TodayTransactions() {
   const paymentOptions = [{ label: "All Methods", value: "ALL" }, ...[...new Set(todayDeliveredOrders.map((o) => String(o.payment_method).toUpperCase()).filter(m => m && m !== "PENDING"))].map((method) => ({ label: method, value: method }))];
 
   const activeExtraFilters = [
-    shopFilter !== "ALL", 
-    productFilter !== "ALL", 
+    shopFilter !== "ALL",
+    productFilter !== "ALL",
     activeTab === "CLEARED" && paymentFilter !== "ALL"
   ].filter(Boolean).length;
-  
   const hasAnyFilterActive = search !== "" || activeExtraFilters > 0;
-  
-  const clearAllFilters = () => { 
-    setSearch(""); 
-    setShopFilter("ALL"); 
-    setProductFilter("ALL"); 
-    setPaymentFilter("ALL"); 
+  const clearAllFilters = () => {
+    setSearch("");
+    setShopFilter("ALL");
+    setProductFilter("ALL");
+    setPaymentFilter("ALL");
   };
 
   const handleExportCSV = () => {
@@ -191,7 +183,16 @@ export default function TodayTransactions() {
     const headers = ["Order ID", "Shop Name", "Contact", "Product", "Billing State", "Amount (INR)", "Delivery Date"];
     const csvRows = activeData.map((order) => {
       const method = String(order.payment_method).toUpperCase();
-      const state = activeTab === "PENDING" ? "AWAITING ACTION" : (method === 'PAY LATER' ? "CREDIT DEFERRED" : "PAID ONLINE");
+      
+      let state = "PENDING";
+      if (activeTab === "PENDING") {
+        state = "AWAITING ACTION";
+      } else if (order.paymentStatus === "Added to Credit" || method === "PAY LATER") {
+        state = "ADDED TO CREDIT";
+      } else {
+        state = "PAID ONLINE";
+      }
+
       const product = order.chicken_type || order.order_type || "-";
       return [`"${order.orderNo}"`, `"${order.shopName}"`, `"${order.ownerPhone}"`, `"${product}"`, `"${state}"`, parseAmount(order.total_cost), `"${order.delivery_date}"`].join(",");
     });
@@ -210,22 +211,19 @@ export default function TodayTransactions() {
   return (
     <div className="min-h-screen bg-[#FAFAFB] -m-6 p-6 lg:p-8">
       <div className="mx-auto max-w-7xl space-y-6 lg:space-y-8">
-        
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div>
             <h2 className="text-[28px] font-extrabold tracking-tight text-slate-900">Today's Transactions</h2>
             <p className="mt-1 text-sm font-medium text-slate-500">Monitor billing actions strictly for {todayStr} deliveries.</p>
           </div>
-          
-          {/* Exactly matching your provided Top-Right Toggle UI */}
           <div className="flex bg-slate-200/60 p-1.5 rounded-2xl w-full sm:w-auto shadow-inner">
-            <button 
+            <button
               onClick={() => setActiveTab("PENDING")}
               className={`flex-1 sm:flex-none px-8 py-2.5 rounded-xl text-sm font-black uppercase tracking-widest transition-all duration-300 ease-out ${activeTab === "PENDING" ? "bg-white text-orange-600 shadow-sm scale-100" : "text-slate-500 hover:text-slate-700 hover:scale-95"}`}
             >
               Pending ({pendingOrders.length})
             </button>
-            <button 
+            <button
               onClick={() => setActiveTab("CLEARED")}
               className={`flex-1 sm:flex-none px-8 py-2.5 rounded-xl text-sm font-black uppercase tracking-widest transition-all duration-300 ease-out ${activeTab === "CLEARED" ? "bg-white text-emerald-600 shadow-sm scale-100" : "text-slate-500 hover:text-slate-700 hover:scale-95"}`}
             >
@@ -243,7 +241,6 @@ export default function TodayTransactions() {
           <Card className="rounded-[24px] border border-slate-200/80 shadow-sm overflow-visible">
             <CardContent className="p-5 overflow-visible">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                
                 <div className="relative flex-1 group">
                   <Search className="absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 group-focus-within:text-orange-500 transition-colors duration-300" />
                   <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search Order ID, Shop, Phone..." className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-11 pr-4 text-sm font-medium text-slate-800 outline-none transition-all duration-300 placeholder:text-slate-400 focus:border-orange-400 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-orange-500/20" />
@@ -263,7 +260,6 @@ export default function TodayTransactions() {
                 </div>
               </div>
 
-              {/* Newly added Filters Drawer */}
               {filtersOpen && (
                 <div className="mt-5 flex flex-wrap gap-4 border-t border-slate-100 pt-5 animate-in fade-in slide-in-from-top-2 duration-300">
                   <div className="flex flex-col gap-2 flex-1 min-w-[160px]">
@@ -295,9 +291,9 @@ export default function TodayTransactions() {
                   <span className="flex shrink-0 items-center justify-center px-3 py-1 rounded-lg bg-slate-100 text-sm font-bold text-slate-500">{activeData.length}</span>
                 </CardTitle>
 
-                <Button 
-                  onClick={handleExportCSV} 
-                  disabled={activeData.length === 0} 
+                <Button
+                  onClick={handleExportCSV}
+                  disabled={activeData.length === 0}
                   className="group w-full sm:w-auto rounded-xl bg-orange-500 text-white shadow-md hover:bg-orange-600 hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-300 ease-out h-11 px-6 font-bold disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:scale-100 disabled:hover:shadow-md"
                 >
                   <Download className="mr-2 h-[18px] w-[18px] transition-transform duration-300 group-hover:-translate-y-0.5" /> Export Data
@@ -330,10 +326,25 @@ export default function TodayTransactions() {
                         const method = String(order.payment_method).toUpperCase();
                         const product = order.chicken_type || order.order_type || "-";
                         
+                        let stateBadge = "PENDING";
+                        let badgeClasses = "bg-orange-100 text-orange-700 border-orange-200";
+
+                        if (activeTab === "PENDING") {
+                          stateBadge = "AWAITING ACTION";
+                        } else {
+                          if (order.paymentStatus === "Added to Credit" || method === "PAY LATER") {
+                            stateBadge = "ADDED TO CREDIT";
+                            badgeClasses = "bg-purple-100 text-purple-700 border-purple-200";
+                          } else {
+                            stateBadge = "PAID ONLINE";
+                            badgeClasses = "bg-emerald-100 text-emerald-700 border-emerald-200";
+                          }
+                        }
+
                         return (
-                          <TableRow 
-                            key={order.id} 
-                            onClick={() => navigate(`/order-history/${order.orderNo}`)} 
+                          <TableRow
+                            key={order.id}
+                            onClick={() => navigate(`/order-history/${order.orderNo}`)}
                             className={`group cursor-pointer border-b border-slate-100 transition-all duration-200 active:bg-orange-100/50 hover:bg-orange-50/50 ${idx % 2 === 1 ? "bg-slate-50/30" : "bg-white"}`}
                           >
                             <TableCell className="py-4 pl-6 font-black text-sm text-slate-900 group-hover:text-orange-600 transition-colors">{order.orderNo}</TableCell>
@@ -350,15 +361,9 @@ export default function TodayTransactions() {
                               {order.delivery_date}
                             </TableCell>
                             <TableCell className="py-4">
-                              {activeTab === "PENDING" ? (
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest bg-amber-100 text-amber-700 border border-amber-200">
-                                  AWAITING ACTION
-                                </span>
-                              ) : (
-                                <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest border ${method === 'PAY LATER' ? 'bg-indigo-100 text-indigo-700 border-indigo-200' : 'bg-emerald-100 text-emerald-700 border-emerald-200'}`}>
-                                  {method === 'PAY LATER' ? 'CREDIT DEFERRED' : 'PAID ONLINE'}
-                                </span>
-                              )}
+                              <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest border ${badgeClasses}`}>
+                                {stateBadge}
+                              </span>
                             </TableCell>
                             <TableCell className="py-4 pr-6 text-right font-black text-[15px] text-slate-900">
                               ₹{parseAmount(order.total_cost).toLocaleString("en-IN")}
