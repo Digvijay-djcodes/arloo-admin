@@ -7,16 +7,16 @@ import {
   Store, MapPin, Shield, TrendingUp, History, Loader2 
 } from "lucide-react"; 
 import { subscribeToOrders } from "@/services/orders.service";
-import { useAuth } from "@/context/AuthContext"; // NEW
-import { db } from "@/lib/firebase"; // NEW
-import { collection, getDocs } from "firebase/firestore"; // NEW
+import { useAuth } from "@/context/AuthContext"; 
+import { db } from "@/lib/firebase"; 
+import { collection, getDocs } from "firebase/firestore"; 
 
 export default function Header({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout } = useAuth(); // NEW: Hooked into context
+  const { user, logout } = useAuth(); 
   
-  // --- Admin Session Data (Now dynamic via Context/Firebase) ---
+  // --- Admin Session Data ---
   const [adminName, setAdminName] = useState<string>("System Admin");
   const [adminZone, setAdminZone] = useState<string>("Global Operations");
   const adminInitials = adminName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
@@ -226,7 +226,7 @@ export default function Header({ onOpenSidebar }: { onOpenSidebar: () => void })
   const handleLogout = async () => {
     try {
       if (logout) {
-        await logout(); // Hook into your AuthContext logout method
+        await logout(); 
       } else {
         sessionStorage.clear();
       }
@@ -238,39 +238,51 @@ export default function Header({ onOpenSidebar }: { onOpenSidebar: () => void })
 
   return (
     <>
-      <header className="sticky top-0 z-40 flex h-[72px] shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/80 px-6 backdrop-blur-lg">
+      {/* Restored exact original padding: px-6 universally to perfectly match content layout below */}
+      <header className="sticky top-0 z-40 flex h-[72px] shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/80 px-6 backdrop-blur-lg gap-4">
         
-        <div className="flex items-center gap-4">
+        {/* LEFT COLUMN: Menu & Title. min-w-0 ensures truncation works gracefully */}
+        <div className="flex items-center gap-4 shrink min-w-0">
           <button 
             onClick={onOpenSidebar}
-            className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-transform active:scale-95 md:hidden border border-slate-200/60"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-transform active:scale-95 md:hidden border border-slate-200/60"
           >
             <Menu size={20} strokeWidth={2.5} />
           </button>
-          <h1 className="text-[22px] font-black tracking-tight text-slate-900">
+          <h1 className="truncate text-[22px] font-black tracking-tight text-slate-900">
             {pageName}
           </h1>
         </div>
 
-        <div className="flex items-center gap-4 md:gap-6">
-          
+        {/* CENTER COLUMN: Flex-1 shock absorber keeping it perfectly responsive */}
+        <div className="hidden md:flex flex-1 min-w-0 px-4 justify-center">
           <button 
             onClick={() => setIsSearchOpen(true)}
-            className="group hidden w-56 lg:w-72 items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-2.5 text-sm text-slate-400 transition-all duration-300 ease-out active:scale-[0.98] hover:bg-white hover:border-slate-300 hover:shadow-md md:flex"
+            className="group flex w-56 lg:w-72 items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-2.5 text-sm text-slate-400 transition-all duration-300 ease-out active:scale-[0.98] hover:bg-white hover:border-slate-300 hover:shadow-md"
           >
-            <div className="flex items-center gap-2.5">
-              <Search size={16} strokeWidth={2.5} className="group-hover:text-orange-500 transition-colors" />
-              <span className="font-bold text-slate-500 group-hover:text-slate-700 transition-colors">Search everywhere...</span>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Search size={16} strokeWidth={2.5} className="shrink-0 group-hover:text-orange-500 transition-colors" />
+              <span className="truncate font-bold text-slate-500 group-hover:text-slate-700 transition-colors">Search everywhere...</span>
             </div>
-            <kbd className="hidden rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-black text-slate-400 shadow-sm sm:inline-block group-hover:border-slate-300 transition-colors">
+            <kbd className="hidden lg:flex shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-black text-slate-400 shadow-sm group-hover:border-slate-300 transition-colors ml-2">
               ⌘K
             </kbd>
           </button>
+        </div>
 
-          <div className="hidden h-8 w-px bg-slate-200 md:block" />
+        {/* RIGHT COLUMN: Actions. shrink-0 ensures they never collapse */}
+        <div className="flex shrink-0 items-center justify-end gap-4">
+          
+          {/* Mobile Search Icon */}
+          <button 
+            onClick={() => setIsSearchOpen(true)}
+            className="flex md:hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-all duration-300 ease-out active:scale-90 hover:bg-slate-50 hover:text-slate-900 hover:shadow-sm"
+          >
+            <Search size={20} strokeWidth={2.5} />
+          </button>
 
           {/* Notification Center */}
-          <div className="relative" ref={notifRef}>
+          <div className="relative shrink-0" ref={notifRef}>
             <button 
               onClick={() => setIsNotifOpen(!isNotifOpen)}
               className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-300 ease-out active:scale-90 ${
@@ -326,31 +338,34 @@ export default function Header({ onOpenSidebar }: { onOpenSidebar: () => void })
             )}
           </div>
 
+          {/* FIX: Changed from sm:block to md:block so the line vanishes perfectly when search becomes an icon */}
+          <div className="hidden md:block h-6 w-px bg-slate-200 shrink-0" />
+
           {/* Profile Dropdown */}
-          <div className="relative" ref={profileRef}>
+          <div className="relative shrink-0" ref={profileRef}>
             <button 
               onClick={() => setIsProfileOpen(!isProfileOpen)}
-              className={`flex items-center gap-3 rounded-full border p-1 sm:pr-3 transition-all duration-300 ease-out active:scale-[0.97] hover:shadow-md ${
+              className={`flex items-center gap-3 rounded-full border p-1 lg:pr-3 transition-all duration-300 ease-out active:scale-[0.97] hover:shadow-md ${
                 isProfileOpen ? "border-slate-300 bg-slate-50 shadow-sm" : "border-transparent hover:border-slate-200 hover:bg-white"
               }`}
             >
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-orange-200 bg-orange-50 text-[13px] font-black tracking-wider text-orange-600 shadow-sm">
                 {adminInitials}
               </div>
-              <div className="hidden text-left md:block">
-                <p className="text-[13px] font-black leading-tight text-slate-900 truncate max-w-[120px]">
+              <div className="hidden lg:block text-left min-w-0">
+                <p className="truncate text-[13px] font-black leading-tight text-slate-900 max-w-[120px]">
                   {adminName}
                 </p>
-                <p className="text-[10px] font-black uppercase tracking-widest leading-tight text-slate-400 mt-0.5 truncate max-w-[120px]">
+                <p className="truncate text-[10px] font-black uppercase tracking-widest leading-tight text-slate-400 mt-0.5 max-w-[120px]">
                   {adminZone}
                 </p>
               </div>
-              <ChevronDown size={16} strokeWidth={3} className={`hidden text-slate-400 md:block ml-1 transition-transform duration-300 ${isProfileOpen ? "rotate-180" : ""}`} />
+              <ChevronDown size={16} strokeWidth={3} className={`hidden lg:block shrink-0 text-slate-400 ml-1 transition-transform duration-300 ${isProfileOpen ? "rotate-180" : ""}`} />
             </button>
 
             {isProfileOpen && (
               <div className="absolute right-0 top-[calc(100%+12px)] w-56 bg-white border border-slate-200/80 shadow-2xl rounded-[24px] overflow-hidden z-50 animate-in fade-in zoom-in-95 origin-top-right">
-                <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/50 flex flex-col md:hidden">
+                <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/50 flex flex-col lg:hidden">
                    <p className="text-[14px] font-black text-slate-900">{adminName}</p>
                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{adminZone}</p>
                 </div>
