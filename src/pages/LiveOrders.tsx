@@ -8,8 +8,28 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import OrderStatusBadge from "@/components/orders/OrderStatusBadge";
 
+// --- Safe Currency Formatter ---
+const formatAmountDisplay = (amount: string | number | undefined) => {
+  if (amount === undefined || amount === null) return <span className="text-slate-400 italic font-bold text-[13px]">Pending</span>;
+  const strAmount = String(amount).toUpperCase();
+  if (strAmount === "PENDING" || strAmount === "NAN") return <span className="text-slate-400 italic font-bold text-[13px]">Pending</span>;
+  
+  const num = Number(strAmount.replace(/[^0-9.-]+/g, ""));
+  if (isNaN(num)) return <span className="text-slate-400 italic font-bold text-[13px]">Pending</span>;
+  
+  return `₹${num.toLocaleString("en-IN")}`;
+};
+
+const getSafeAmountForCSV = (amount: string | number | undefined) => {
+  if (amount === undefined || amount === null) return "Pending";
+  const strAmount = String(amount).toUpperCase();
+  if (strAmount === "PENDING" || strAmount === "NAN") return "Pending";
+  const num = Number(strAmount.replace(/[^0-9.-]+/g, ""));
+  return isNaN(num) ? "Pending" : num;
+};
+
 // ---------------------------------------------------------------------------
-// Stat Card (ANIMATED)
+// Stat Card
 // ---------------------------------------------------------------------------
 interface StatCardProps {
   label: string;
@@ -43,7 +63,7 @@ function StatCard({ label, value, subtext, icon: Icon, tone }: StatCardProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Dropdown (ANIMATED)
+// Dropdown
 // ---------------------------------------------------------------------------
 interface PremiumSelectProps {
   value: string;
@@ -119,6 +139,7 @@ export default function LiveOrders() {
     return params.get("search") || "";
   });
 
+  const [orderCategoryTab, setOrderCategoryTab] = useState("ALL"); 
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [productFilter, setProductFilter] = useState("ALL");
   const [shopFilter, setShopFilter] = useState("ALL");
@@ -136,17 +157,23 @@ export default function LiveOrders() {
     return () => unsubscribe();
   }, []);
 
-  // Helpers to safely extract Product and Type from flexible schema
   const getProductDisplay = (order: Order) => {
+    if (order.isRestaurant && order.items) return `${order.items.length} Menu Items`;
+    if (order.isEquipment && order.items) return `${order.items.length} Equipments`;
     if (order.chicken_type) return order.chicken_type;
-    if (order.egg_type) return order.egg_type;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if ((order as any).egg_type) return (order as any).egg_type;
     if (order.order_type === "EGG") return "Egg";
     return "-";
   };
 
   const getTypeDisplay = (order: Order) => {
+    if (order.isRestaurant) return "RESTAURANT";
+    if (order.isEquipment) return "EQUIPMENT";
     return order.order_type && order.order_type !== "EGG" ? order.order_type : "-";
   };
+
+  useEffect(() => { setCurrentPage(1); }, [search, statusFilter, productFilter, shopFilter, paymentFilter, orderCategoryTab]);
 
   const today = new Date();
   const todaysOrders = orders.filter((order) => {
@@ -157,26 +184,38 @@ export default function LiveOrders() {
 
   const activeOrders = orders.filter((o) => o.status !== "DELIVERED" && o.status !== "CANCELLED").length;
   const deliveredToday = todaysOrders.filter((order) => order.status?.toUpperCase() === "DELIVERED");
+  
   const todaysRevenue = todaysOrders.reduce((sum, order) => {
-    const amount = parseFloat(String(order.total_cost).replace("₹", "").replaceAll(",", ""));
-    return isNaN(amount) ? sum : sum + amount;
+    if (String(order.total_cost).toUpperCase() === "PENDING") return sum;
+    const amount = Number(String(order.total_cost).replace(/[^0-9.-]+/g, ""));
+    return sum + (isNaN(amount) ? 0 : amount);
   }, 0);
 
   const filteredOrders = orders.filter((order) => {
-    if (order.status === "DELIVERED" || order.status === "CANCELLED") return false;
+    const normalizedStatus = String(order.status || "PLACED").toUpperCase().replace(/\s+/g, '_');
+    if (normalizedStatus === "DELIVERED" || normalizedStatus === "CANCELLED") return false;
+    
+    // Category Tabs Logic
+    const matchesCategoryTab = 
+      orderCategoryTab === "ALL" ? true :
+      orderCategoryTab === "SHOP" ? (!order.isRestaurant && !order.isEquipment) :
+      orderCategoryTab === "RESTAURANT" ? order.isRestaurant :
+      orderCategoryTab === "EQUIPMENT" ? order.isEquipment : true;
+
     const query = search.toLowerCase();
     const matchesSearch = (order.orderNo || "").toLowerCase().includes(query) || (order.shopName || "").toLowerCase().includes(query) || (order.ownerName || "").toLowerCase().includes(query) || (order.ownerPhone || "").includes(query);
-    const matchesStatus = statusFilter === "ALL" ? true : order.status === statusFilter;
+    const matchesStatus = statusFilter === "ALL" ? true : normalizedStatus === statusFilter;
     const matchesProduct = productFilter === "ALL" ? true : getProductDisplay(order) === productFilter || order.order_type === productFilter;
     const matchesShop = shopFilter === "ALL" ? true : order.shopName === shopFilter;
     const matchesPayment = paymentFilter === "ALL" ? true : order.payment_method === paymentFilter;
-    return matchesSearch && matchesStatus && matchesProduct && matchesShop && matchesPayment;
+    
+    return matchesCategoryTab && matchesSearch && matchesStatus && matchesProduct && matchesShop && matchesPayment;
   }).sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
   
   const totalPages = Math.ceil(filteredOrders.length / itemsPerPage);
   const paginatedOrders = filteredOrders.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
-  const statusOptions = [{ label: "All Statuses", value: "ALL" }, { label: "Placed", value: "PLACED" }, { label: "Confirmed", value: "CONFIRMED" }, { label: "Assigned", value: "ASSIGNED" }, { label: "Out for Delivery", value: "OUT_FOR_DELIVERY" }];
+  const statusOptions = [{ label: "All Statuses", value: "ALL" }, { label: "Placed", value: "PLACED" }, { label: "Confirmed", value: "CONFIRMED" }, { label: "Assigned", value: "ASSIGNED" }, { label: "Out for Delivery", value: "OUT_FOR_DELIVERY" }, { label: "Supplier Accepted", value: "SUPPLIER_ACCEPTED" }, { label: "Preparing", value: "PREPARING" }, { label: "Packing", value: "PACKING" }];
   const productOptions = [{ label: "All Products", value: "ALL" }, ...[...new Set(orders.map(getProductDisplay).filter(p => p !== "-"))].map((type) => ({ label: String(type), value: String(type) }))];
   const shopOptions = [{ label: "All Shops", value: "ALL" }, ...[...new Set(orders.map((o) => o.shopName).filter(Boolean))].map((shop) => ({ label: String(shop), value: String(shop) }))];
   const paymentOptions = [{ label: "All Payments", value: "ALL" }, ...[...new Set(orders.map((o) => o.payment_method).filter(Boolean))].map((payment) => ({ label: String(payment), value: String(payment) }))];
@@ -190,8 +229,9 @@ export default function LiveOrders() {
     if (filteredOrders.length === 0) return;
     const headers = ["Order ID", "Shop Name", "Owner Name", "Product", "Type", "Payment Method", "Total Amount (INR)", "Delivery Date", "Status"];
     const csvRows = filteredOrders.map((order) => {
-      const amount = Number(String(order.total_cost).replace("₹", "").replaceAll(",", ""));
-      return [`"${order.orderNo || "-"}"`, `"${order.shopName || "-"}"`, `"${order.ownerName || "-"}"`, `"${getProductDisplay(order)}"`, `"${getTypeDisplay(order)}"`, `"${order.payment_method || "-"}"`, amount || 0, `"${order.delivery_date || "-"}"`, `"${order.status || "-"}"`].join(",");
+      const amount = getSafeAmountForCSV(order.total_cost);
+      const displayDate = order.delivery_date || order.deliveryDate || (order.createdAt ? new Date(order.createdAt).toLocaleDateString("en-GB") : "-");
+      return [`"${order.orderNo || "-"}"`, `"${order.shopName || "-"}"`, `"${order.ownerName || "-"}"`, `"${getProductDisplay(order)}"`, `"${getTypeDisplay(order)}"`, `"${order.payment_method || "-"}"`, `"${amount}"`, `"${displayDate}"`, `"${order.status || "-"}"`].join(",");
     });
     const csvString = [headers.join(","), ...csvRows].join("\n");
     const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
@@ -279,16 +319,30 @@ export default function LiveOrders() {
         <div className="relative z-0">
           <Card className="rounded-[24px] border border-slate-200/80 shadow-sm overflow-hidden transition-shadow hover:shadow-md duration-300">
             <CardHeader className="border-b border-slate-100 bg-white pb-4 pt-5 px-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                 <CardTitle className="flex items-center gap-3 text-xl font-black text-slate-900">
                   Active Orders
                   <span className="flex shrink-0 items-center justify-center px-2.5 py-0.5 rounded-lg bg-slate-100 text-xs font-bold text-slate-500">{filteredOrders.length}</span>
                 </CardTitle>
 
+                {/* --- CATEGORY TABS --- */}
+                <div className="flex bg-slate-100/80 p-1 rounded-xl w-full xl:w-fit border border-slate-200/50">
+                  {["ALL", "SHOP", "RESTAURANT", "EQUIPMENT"].map(tab => (
+                    <button
+                      key={tab}
+                      onClick={() => setOrderCategoryTab(tab)}
+                      className={`px-4 py-2 rounded-lg text-[12px] font-black tracking-wide uppercase transition-all flex-1 xl:flex-none text-center ${orderCategoryTab === tab ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                    >
+                      {tab === "ALL" ? "All" : tab}
+                    </button>
+                  ))}
+                </div>
+
                 <Button 
                   onClick={handleExportCSV} 
                   disabled={filteredOrders.length === 0} 
-                  className="group w-full sm:w-auto rounded-xl bg-orange-500 text-white shadow-md hover:bg-orange-600 hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-300 ease-out h-11 px-6 font-bold disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:scale-100 disabled:hover:shadow-md"
+                  className="group w-full xl:w-auto rounded-xl bg-orange-500 text-white shadow-md hover:bg-orange-600 hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-300 ease-out h-11 px-6 font-bold disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:scale-100 disabled:hover:shadow-md"
                 >
                   <Download className="mr-2 h-[18px] w-[18px] transition-transform duration-300 group-hover:-translate-y-0.5" /> Export CSV
                 </Button>
@@ -298,16 +352,17 @@ export default function LiveOrders() {
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <Table>
+                  {/* FIX: Adjusted min-w widths tightly to fix horizontal scroll */}
                   <TableHeader className="sticky top-0 z-10 bg-slate-50/80 backdrop-blur-md">
                     <TableRow className="border-b border-slate-200 hover:bg-transparent">
-                      <TableHead className="pl-6 w-[12%] min-w-[110px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Order ID</TableHead>
-                      <TableHead className="w-[13%] min-w-[130px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Shop</TableHead>
-                      <TableHead className="w-[12%] min-w-[120px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Owner</TableHead>
-                      <TableHead className="w-[12%] min-w-[120px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Product</TableHead>
-                      <TableHead className="w-[10%] min-w-[100px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Type</TableHead>
-                      <TableHead className="w-[11%] min-w-[110px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Payment</TableHead>
-                      <TableHead className="pr-6 w-[10%] min-w-[100px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Amount</TableHead>
-                      <TableHead className="w-[8%] min-w-[90px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Date</TableHead>
+                      <TableHead className="pl-6 w-[12%] min-w-[90px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Order ID</TableHead>
+                      <TableHead className="w-[13%] min-w-[100px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Shop</TableHead>
+                      <TableHead className="w-[12%] min-w-[100px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Owner</TableHead>
+                      <TableHead className="w-[15%] min-w-[130px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Product</TableHead>
+                      <TableHead className="w-[10%] min-w-[90px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Type</TableHead>
+                      <TableHead className="w-[11%] min-w-[90px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Payment</TableHead>
+                      <TableHead className="pr-6 w-[10%] min-w-[80px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Amount</TableHead>
+                      <TableHead className="w-[8%] min-w-[80px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Date</TableHead>
                       <TableHead className="w-[8%] min-w-[100px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Status</TableHead>
                       <TableHead className="pr-6 w-[4%] min-w-[80px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Actions</TableHead>
                     </TableRow>
@@ -316,34 +371,48 @@ export default function LiveOrders() {
                     {loading || paginatedOrders.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={10} className="h-64 text-center">
-                          <p className="text-sm font-bold text-slate-400 uppercase tracking-widest">{loading ? "Loading..." : "No live orders found"}</p>
+                          <p className="text-sm font-bold text-slate-400 uppercase tracking-widest">{loading ? "Loading..." : "No active orders found"}</p>
                         </TableCell>
                       </TableRow>
                     ) : (
-                      paginatedOrders.map((order, idx) => (
-                        <TableRow 
-                          key={order.id} 
-                          onClick={() => navigate(`/live-orders/${order.orderNo}`)} 
-                          className={`group cursor-pointer border-b border-slate-100 transition-all duration-200 active:bg-orange-100/50 hover:bg-orange-50/50 ${idx % 2 === 1 ? "bg-slate-50/30" : "bg-white"}`}
-                        >
-                          <TableCell className="py-4 pl-6 font-black text-[14px] text-slate-900 group-hover:text-orange-600 transition-colors">{order.orderNo}</TableCell>
-                          <TableCell className="py-4 font-bold text-slate-600">{order.shopName || "-"}</TableCell>
-                          <TableCell className="py-4 font-bold text-slate-600">{order.ownerName || "-"}</TableCell>
-                          <TableCell className="py-4 font-bold text-slate-600">{getProductDisplay(order)}</TableCell>
-                          <TableCell className="py-4 font-bold text-slate-600">{getTypeDisplay(order)}</TableCell>
-                          <TableCell className="py-4 font-bold text-slate-600">{order.payment_method}</TableCell>
-                          <TableCell className="py-4 pr-6  font-black text-slate-900 text-[15px]">
-                            ₹{Number(String(order.total_cost).replace("₹", "").replaceAll(",", "")).toLocaleString("en-IN")}
-                          </TableCell>
-                          <TableCell className="py-4 font-bold text-slate-600">{order.delivery_date}</TableCell>
-                          <TableCell className="py-4"><OrderStatusBadge status={order.status} /></TableCell>
-                          <TableCell className="py-4 pr-6">
-                            <Button size="sm" variant="outline" className="rounded-xl border-orange-200 text-orange-600 font-bold w-full transition-all duration-300 ease-out group-hover:bg-orange-50 group-hover:shadow-sm active:scale-95" onClick={(e) => { e.stopPropagation(); navigate(`/live-orders/${order.orderNo}`); }}>
-                              <Eye className="mr-1.5 h-4 w-4 transition-transform group-hover:scale-110" /> View
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))
+                      paginatedOrders.map((order, idx) => {
+                        // Safe date fallback display
+                        const displayDate = order.delivery_date || order.deliveryDate || (order.createdAt ? new Date(order.createdAt).toLocaleDateString("en-GB") : "-");
+
+                        return (
+                          <TableRow 
+                            key={order.id} 
+                            onClick={() => navigate(`/live-orders/${order.orderNo}`)} 
+                            className={`group cursor-pointer border-b border-slate-100 transition-all duration-200 active:scale-[0.99] hover:bg-orange-50/40 active:bg-orange-100/50 ${idx % 2 === 1 ? "bg-slate-50/30" : "bg-white"}`}
+                          >
+                            <TableCell className="py-4 pl-6 font-black text-[14px] text-slate-900 group-hover:text-orange-600 transition-colors truncate">{order.orderNo}</TableCell>
+                            
+                            <TableCell className="py-4 font-bold text-slate-600 max-w-[150px] truncate" title={order.shopName || "-"}>{order.shopName || "-"}</TableCell>
+                            <TableCell className="py-4 font-bold text-slate-600 max-w-[150px] truncate" title={order.ownerName || "-"}>{order.ownerName || "-"}</TableCell>
+                            
+                            <TableCell className="py-4 font-bold text-slate-600 max-w-[150px] truncate" title={getProductDisplay(order)}>
+                              <span className={order.isEquipment || order.isRestaurant ? "bg-slate-100 text-slate-600 px-2 py-1 rounded-md border border-slate-200" : ""}>
+                                {getProductDisplay(order)}
+                              </span>
+                            </TableCell>
+                            
+                            <TableCell className="py-4 font-bold text-slate-600 truncate">{getTypeDisplay(order)}</TableCell>
+                            <TableCell className="py-4 font-bold text-slate-600 truncate">{order.payment_method}</TableCell>
+                            
+                            <TableCell className="py-4 font-black text-slate-900 text-[15px] truncate">
+                              {formatAmountDisplay(order.total_cost)}
+                            </TableCell>
+                            
+                            <TableCell className="py-4 font-bold text-slate-600 truncate">{displayDate}</TableCell>
+                            <TableCell className="py-4"><OrderStatusBadge status={order.status} /></TableCell>
+                            <TableCell className="py-4 pr-6">
+                              <Button size="sm" variant="outline" className="rounded-xl border-orange-200 text-orange-600 font-bold w-full transition-all duration-300 ease-out group-hover:bg-orange-50 group-hover:shadow-sm active:scale-95" onClick={(e) => { e.stopPropagation(); navigate(`/live-orders/${order.orderNo}`); }}>
+                                <Eye className="mr-1.5 h-4 w-4 transition-transform group-hover:scale-110" /> View
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
                     )}
                   </TableBody>
                 </Table>
@@ -355,16 +424,16 @@ export default function LiveOrders() {
                   {filteredOrders.length === 0 ? "Showing 0 orders" : `Showing ${(currentPage - 1) * itemsPerPage + 1} - ${Math.min(currentPage * itemsPerPage, filteredOrders.length)} of ${filteredOrders.length}`}
                 </p>
                 <div className="flex items-center justify-center gap-2 w-full sm:w-auto">
-                  <button disabled={currentPage === 1} onClick={() => setCurrentPage((p) => p - 1)} className="flex-1 sm:flex-none rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition-all duration-300 ease-out active:scale-95 hover:bg-slate-50 hover:text-orange-600 disabled:opacity-40 shadow-sm">Prev</button>
+                  <button disabled={currentPage === 1} onClick={() => setCurrentPage((p) => p - 1)} className="flex-1 sm:flex-none rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition-all duration-300 ease-out active:scale-95 hover:bg-slate-50 hover:text-orange-600 disabled:opacity-40 shadow-sm">Prev</button>
                   <div className="flex items-center gap-1 px-1 overflow-x-auto stylish-scrollbar">
                     {Array.from({ length: totalPages }, (_, i) => i + 1).filter(p => p === 1 || p === totalPages || (p >= currentPage - 1 && p <= currentPage + 1)).map((page, index, array) => (
                       <React.Fragment key={page}>
                         {index > 0 && page - array[index - 1] > 1 && <span className="px-2 text-slate-300 font-bold">...</span>}
-                        <button onClick={() => setCurrentPage(page)} className={`flex h-9 min-w-[36px] items-center justify-center rounded-xl text-sm font-black transition-all duration-300 ease-out active:scale-90 ${currentPage === page ? "bg-orange-500 text-white shadow-md shadow-orange-500/20 scale-105" : "text-slate-600 hover:bg-slate-100"}`}>{page}</button>
+                        <button onClick={() => setCurrentPage(page)} className={`flex h-10 min-w-[40px] items-center justify-center rounded-xl text-sm font-black transition-all duration-300 ease-out active:scale-90 ${currentPage === page ? "bg-orange-500 text-white shadow-md shadow-orange-500/20 scale-105" : "text-slate-600 hover:bg-slate-100"}`}>{page}</button>
                       </React.Fragment>
                     ))}
                   </div>
-                  <button disabled={currentPage === totalPages || totalPages === 0} onClick={() => setCurrentPage((p) => p + 1)} className="flex-1 sm:flex-none rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition-all duration-300 ease-out active:scale-95 hover:bg-slate-50 hover:text-orange-600 disabled:opacity-40 shadow-sm">Next</button>
+                  <button disabled={currentPage === totalPages || totalPages === 0} onClick={() => setCurrentPage((p) => p + 1)} className="flex-1 sm:flex-none rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition-all duration-300 ease-out active:scale-95 hover:bg-slate-50 hover:text-orange-600 disabled:opacity-40 shadow-sm">Next</button>
                 </div>
               </div>
             </CardContent>

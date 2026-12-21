@@ -1,5 +1,3 @@
-
-
 export type OrderStatus =
   | "PLACED"
   | "CONFIRMED"
@@ -8,65 +6,66 @@ export type OrderStatus =
   | "DELIVERED"
   | "CANCELLED";
 
-export type OrderType =
-  | "WEIGHT"
-  | "CAGE";
-  
+export type OrderType = "WEIGHT" | "CAGE" | "EQUIPMENT" | string;
+
+export interface OrderItem {
+  itemId: string;
+  name: string;
+  price: number;
+  quantity: number;
+}
+
 export interface Order {
   id: string;
   orderNo: string;
-
   status: OrderStatus;
-
   ownerName: string;
-  ownerPhone: string;
-
+  ownerPhone?: string;
   shopName: string;
   shopAddress: string;
+  userId?: string;
+  firebaseUid?: string;
 
-  userId: string;
-  firebaseUid: string;
-
-  chicken_type: string;
-
-  price_per_kg: string;
-
-  total_weight: string;
-  split_weight: string;
-
-  total_cost: string;
-
-  delivery_date: string;
-  delivery_time: string;
-
+  // Normalized / Shared Fields
+  total_cost: string | number;
   payment_method: string;
-
   order_type: OrderType;
-
-  cage_count: number;
-  cage_range: string;
-  birds_per_cage: number;
-  total_birds: number;
-
-  points_gained: number;
-
-  orderPlaced: boolean;
-
-  assignedPartner?: string;
-
-assignedPartnerPhone?: string;
-
-assignedBy?: string;
-
-assignedAt?: number;
-
   createdAt: number;
   updatedAt: number;
+  isEquipment?: boolean;
 
+  // Poultry Specific
+  chicken_type?: string;
+  egg_type?: string;
+  price_per_kg?: string;
+  total_weight?: string;
+  split_weight?: string;
+  delivery_date?: string;
+  delivery_time?: string;
+  cage_count?: number;
+  cage_range?: string;
+  birds_per_cage?: number;
+  total_birds?: number;
+  points_gained?: number;
+
+  // Equipment Specific
+  orderId?: string;
+  totalAmount?: number;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  paymentSettled?: boolean;
+  items?: OrderItem[];
+
+  // Operational
+  orderPlaced?: boolean;
+  assignedPartner?: string;
+  assignedPartnerPhone?: string;
+  assignedBy?: string;
+  assignedAt?: number;
   rejectionReason?: string;
-
-cancelledBy?: string;
-
-cancelledAt?: number;
-
+  cancelledBy?: string;
+  cancelledAt?: number;
+  deliveryPartnerName?: string;
+  deliveryPartnerPhone?: string;
+  updatedByName?: string;
 }
