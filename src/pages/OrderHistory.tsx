@@ -9,6 +9,40 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import OrderStatusBadge from "@/components/orders/OrderStatusBadge";
 
 // ---------------------------------------------------------------------------
+// Bulletproof Date Parser for DD/MM/YYYY
+// ---------------------------------------------------------------------------
+function parseIndianDate(dateStr: string | undefined): Date | null {
+  if (!dateStr) return null;
+  
+  // If the date is formatted as DD/MM/YYYY or DD-MM-YYYY
+  if (dateStr.includes('/') || dateStr.includes('-')) {
+    const separator = dateStr.includes('/') ? '/' : '-';
+    const parts = dateStr.split(separator);
+    
+    if (parts.length === 3) {
+      // If year is at the end (e.g., DD/MM/YYYY)
+      if (parts[2].length === 4) {
+        const day = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10) - 1; // JS months are 0-indexed
+        const year = parseInt(parts[2], 10);
+        return new Date(year, month, day);
+      }
+      // If year is at the start (e.g., YYYY-MM-DD)
+      if (parts[0].length === 4) {
+        const year = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10) - 1;
+        const day = parseInt(parts[2], 10);
+        return new Date(year, month, day);
+      }
+    }
+  }
+  
+  // Safe fallback
+  const fallback = new Date(dateStr);
+  return isNaN(fallback.getTime()) ? null : fallback;
+}
+
+// ---------------------------------------------------------------------------
 // Stat Card (ANIMATED)
 // ---------------------------------------------------------------------------
 interface StatCardProps {
@@ -106,6 +140,7 @@ export default function OrderHistory() {
     return params.get("search") ?? "";
   });
 
+  const [orderCategoryTab, setOrderCategoryTab] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [productFilter, setProductFilter] = useState("ALL");
   const [shopFilter, setShopFilter] = useState("ALL");
@@ -123,60 +158,87 @@ export default function OrderHistory() {
     return () => unsubscribe();
   }, []);
 
-  // Helpers to safely extract Product and Type from flexible schema
+  // Helpers to safely extract Product and Type for the new B2B architecture
   const getProductDisplay = (order: Order) => {
+    if (order.isRestaurant) return order.items ? `${order.items.length} Items` : "Bulk Supply";
+    if (order.isEquipment) return order.items ? `${order.items.length} Equipments` : "Equipment";
     if (order.chicken_type) return order.chicken_type;
-    if (order.egg_type) return order.egg_type;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if ((order as any).egg_type) return (order as any).egg_type;
     if (order.order_type === "EGG") return "Egg";
     return "-";
   };
 
   const getTypeDisplay = (order: Order) => {
+    if (order.isRestaurant) return "B2B SUPPLY";
+    if (order.isEquipment) return "EQUIPMENT";
     return order.order_type && order.order_type !== "EGG" ? order.order_type : "-";
   };
 
-  useEffect(() => { setCurrentPage(1); }, [search, statusFilter, productFilter, shopFilter, paymentFilter, dateFilter, fromDate, toDate]);
+  useEffect(() => { setCurrentPage(1); }, [search, statusFilter, productFilter, shopFilter, paymentFilter, dateFilter, fromDate, toDate, orderCategoryTab]);
 
-  const historyOrders = orders.filter((order) => order.status === "DELIVERED" || order.status === "CANCELLED");
+  // Order history is strictly Delivered or Cancelled
+  const historyOrders = orders.filter((order) => {
+    const status = String(order.status || "").toUpperCase().replace(/\s+/g, '_');
+    return status === "DELIVERED" || status === "CANCELLED";
+  });
+  
   const now = new Date();
 
+  // STRICTLY filters based on delivery date, fixing the JS Month/Day swap bug
   const filteredByDate = historyOrders.filter((order) => {
-    if (!order.delivery_date) return false;
-    const date = new Date(order.delivery_date);
+    const rawDate = order.delivery_date || order.deliveryDate;
+    if (!rawDate) return false;
+    
+    const date = parseIndianDate(rawDate);
+    if (!date) return false;
+
     switch (dateFilter) {
       case "TODAY": return date.toDateString() === now.toDateString();
-      case "LAST_7_DAYS": return now.getTime() - date.getTime() <= 7 * 24 * 60 * 60 * 1000;
-      case "LAST_30_DAYS": return now.getTime() - date.getTime() <= 30 * 24 * 60 * 60 * 1000;
+      case "LAST_7_DAYS": return now.getTime() - date.getTime() <= 7 * 24 * 60 * 60 * 1000 && date.getTime() <= now.getTime();
+      case "LAST_30_DAYS": return now.getTime() - date.getTime() <= 30 * 24 * 60 * 60 * 1000 && date.getTime() <= now.getTime();
       case "THIS_MONTH": return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
       case "CUSTOM": {
         if (!fromDate || !toDate) return false;
-        const orderDate = new Date(order.delivery_date);
         const from = new Date(fromDate);
+        from.setHours(0, 0, 0, 0);
         const to = new Date(toDate);
         to.setHours(23, 59, 59, 999);
-        return orderDate >= from && orderDate <= to;
+        return date >= from && date <= to;
       }
       default: return true;
     }
   });
 
   const filteredOrders = filteredByDate.filter((order) => {
+    // New B2B Category Logic
+    const matchesCategoryTab = 
+      orderCategoryTab === "ALL" ? true :
+      orderCategoryTab === "SHOP" ? (!order.isRestaurant && !order.isEquipment) :
+      orderCategoryTab === "RESTAURANT" ? order.isRestaurant :
+      orderCategoryTab === "EQUIPMENT" ? order.isEquipment : true;
+
     const query = search.toLowerCase();
+    const normalizedStatus = String(order.status || "").toUpperCase().replace(/\s+/g, '_');
+
     const matchesSearch = order.orderNo?.toLowerCase().includes(query) || order.shopName?.toLowerCase().includes(query) || order.ownerName?.toLowerCase().includes(query) || order.ownerPhone?.includes(query);
-    const matchesStatus = statusFilter === "ALL" ? true : order.status === statusFilter;
+    const matchesStatus = statusFilter === "ALL" ? true : normalizedStatus === statusFilter;
     const matchesProduct = productFilter === "ALL" ? true : getProductDisplay(order) === productFilter || order.order_type === productFilter;
     const matchesShop = shopFilter === "ALL" ? true : order.shopName === shopFilter;
     const matchesPayment = paymentFilter === "ALL" ? true : order.payment_method === paymentFilter;
-    return matchesSearch && matchesStatus && matchesProduct && matchesShop && matchesPayment;
+    
+    return matchesCategoryTab && matchesSearch && matchesStatus && matchesProduct && matchesShop && matchesPayment;
   }).sort((a, b) => {
-    const timeB = b.updatedAt ? new Date(b.updatedAt).getTime() : new Date(b.createdAt || 0).getTime();
-    const timeA = a.updatedAt ? new Date(a.updatedAt).getTime() : new Date(a.createdAt || 0).getTime();
-    return timeB - timeA;
+    // Sort strictly by delivery date descending (newest delivered first)
+    const dateA = parseIndianDate(a.delivery_date || a.deliveryDate)?.getTime() || 0;
+    const dateB = parseIndianDate(b.delivery_date || b.deliveryDate)?.getTime() || 0;
+    return dateB - dateA;
   });
 
-  const deliveredOrders = filteredOrders.filter((o) => o.status === "DELIVERED").length;
-  const cancelledOrders = filteredOrders.filter((o) => o.status === "CANCELLED").length;
-  const totalRevenue = filteredOrders.filter((o) => o.status === "DELIVERED").reduce((sum, order) => {
+  const deliveredOrders = filteredOrders.filter((o) => String(o.status || "").toUpperCase().replace(/\s+/g, '_') === "DELIVERED").length;
+  const cancelledOrders = filteredOrders.filter((o) => String(o.status || "").toUpperCase().replace(/\s+/g, '_') === "CANCELLED").length;
+  
+  const totalRevenue = filteredOrders.filter((o) => String(o.status || "").toUpperCase().replace(/\s+/g, '_') === "DELIVERED").reduce((sum, order) => {
     const amount = Number(String(order.total_cost).replace("₹", "").replaceAll(",", ""));
     return sum + (amount || 0);
   }, 0);
@@ -200,7 +262,7 @@ export default function OrderHistory() {
     const headers = ["Order ID", "Shop Name", "Owner Name", "Product", "Type", "Payment Method", "Total Amount (INR)", "Delivery Date", "Status"];
     const csvRows = filteredOrders.map((order) => {
       const amount = Number(String(order.total_cost).replace("₹", "").replaceAll(",", ""));
-      return [`"${order.orderNo || "-"}"`, `"${order.shopName || "-"}"`, `"${order.ownerName || "-"}"`, `"${getProductDisplay(order)}"`, `"${getTypeDisplay(order)}"`, `"${order.payment_method || "-"}"`, amount || 0, `"${order.delivery_date || "-"}"`, `"${order.status || "-"}"`].join(",");
+      return [`"${order.orderNo || "-"}"`, `"${order.shopName || "-"}"`, `"${order.ownerName || "-"}"`, `"${getProductDisplay(order)}"`, `"${getTypeDisplay(order)}"`, `"${order.payment_method || "-"}"`, amount || 0, `"${order.delivery_date || order.deliveryDate || "-"}"`, `"${order.status || "-"}"`].join(",");
     });
     const csvString = [headers.join(","), ...csvRows].join("\n");
     const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
@@ -308,6 +370,19 @@ export default function OrderHistory() {
                   <span className="flex shrink-0 items-center justify-center px-2.5 py-0.5 rounded-lg bg-slate-100 text-xs font-bold text-slate-500">{filteredOrders.length}</span>
                 </CardTitle>
 
+                {/* --- CATEGORY TABS (B2B Upgrades) --- */}
+                <div className="flex bg-slate-100/80 p-1 rounded-xl w-full xl:w-fit border border-slate-200/50">
+                  {["ALL", "SHOP", "RESTAURANT", "EQUIPMENT"].map(tab => (
+                    <button
+                      key={tab}
+                      onClick={() => setOrderCategoryTab(tab)}
+                      className={`px-4 py-2 rounded-lg text-[12px] font-black tracking-wide uppercase transition-all flex-1 xl:flex-none text-center ${orderCategoryTab === tab ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                    >
+                      {tab === "ALL" ? "All" : tab}
+                    </button>
+                  ))}
+                </div>
+
                 <Button 
                   onClick={handleExportCSV} 
                   disabled={filteredOrders.length === 0} 
@@ -358,7 +433,7 @@ export default function OrderHistory() {
                           <TableCell className="py-4 pr-6  font-black text-slate-900 text-[15px]">
                             ₹{Number(String(order.total_cost).replace("₹", "").replaceAll(",", "")).toLocaleString("en-IN")}
                           </TableCell>
-                          <TableCell className="py-4 font-bold text-slate-600">{order.delivery_date}</TableCell>
+                          <TableCell className="py-4 font-bold text-slate-600">{order.delivery_date || order.deliveryDate || "-"}</TableCell>
                           <TableCell className="py-4"><OrderStatusBadge status={order.status} /></TableCell>
                           <TableCell className="py-4 pr-6">
                             <Button size="sm" variant="outline" className="rounded-xl border-orange-200 text-orange-600 font-bold w-full transition-all duration-300 ease-out group-hover:bg-orange-50 group-hover:shadow-sm active:scale-95" onClick={(e) => { e.stopPropagation(); navigate(`/order-history/${order.orderNo}`); }}>

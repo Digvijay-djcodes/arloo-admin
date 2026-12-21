@@ -11,47 +11,54 @@ interface StatusConfig {
 }
 
 const statusConfig: Record<string, StatusConfig> = {
-  PLACED: {
-    label: "Placed",
-    dot: "bg-amber-500",
-    text: "text-amber-700",
-    bg: "bg-amber-50",
-    border: "border-amber-200",
+  // --- 1. IDLE PHASE (Neutral) ---
+  PLACED: { 
+    label: "Placed", 
+    dot: "bg-slate-500", text: "text-slate-700", bg: "bg-slate-100", border: "border-slate-200" 
   },
-  CONFIRMED: {
-    label: "Confirmed",
-    dot: "bg-blue-500",
-    text: "text-blue-700",
-    bg: "bg-blue-50",
-    border: "border-blue-200",
+  
+  // --- 2. ACKNOWLEDGMENT PHASE (Blues) ---
+  CONFIRMED: { 
+    label: "Confirmed", 
+    dot: "bg-blue-500", text: "text-blue-700", bg: "bg-blue-50", border: "border-blue-200" 
   },
-  CANCELLED: {
-    label: "Cancelled",
-    dot: "bg-rose-500",
-    text: "text-rose-700",
-    bg: "bg-rose-50",
-    border: "border-rose-200",
+  SUPPLIER_ACCEPTED: { 
+    label: "Supplier Accepted", 
+    dot: "bg-cyan-500", text: "text-cyan-700", bg: "bg-cyan-50", border: "border-cyan-200" 
   },
-  ASSIGNED: {
-    label: "Assigned",
-    dot: "bg-indigo-500",
-    text: "text-indigo-700",
-    bg: "bg-indigo-50",
-    border: "border-indigo-200",
+
+  // --- 3. INTERNAL PROCESSING PHASE (Purples & Indigos) ---
+  PREPARING: { 
+    label: "Preparing", 
+    dot: "bg-purple-500", text: "text-purple-700", bg: "bg-purple-50", border: "border-purple-200" 
   },
-  OUT_FOR_DELIVERY: {
-    label: "Out For Delivery",
-    dot: "bg-orange-500",
-    text: "text-orange-700",
-    bg: "bg-orange-50",
-    border: "border-orange-200",
+  PACKING: { 
+    label: "Packing", 
+    dot: "bg-fuchsia-500", text: "text-fuchsia-700", bg: "bg-fuchsia-50", border: "border-fuchsia-200" 
   },
-  DELIVERED: {
-    label: "Delivered",
-    dot: "bg-emerald-500",
-    text: "text-emerald-700",
-    bg: "bg-emerald-50",
-    border: "border-emerald-200",
+  ASSIGNED: { 
+    label: "Assigned", 
+    dot: "bg-indigo-500", text: "text-indigo-700", bg: "bg-indigo-50", border: "border-indigo-200" 
+  },
+
+  // --- 4. ACTIVE TRANSIT PHASE (Warm Colors) ---
+  OUT_FOR_DELIVERY: { 
+    label: "Out For Delivery", 
+    dot: "bg-amber-500", text: "text-amber-700", bg: "bg-amber-50", border: "border-amber-200" 
+  },
+  DISPATCH: { 
+    label: "Dispatch", 
+    dot: "bg-orange-500", text: "text-orange-700", bg: "bg-orange-50", border: "border-orange-200" 
+  },
+
+  // --- 5. TERMINAL PHASES (Strict Green & Red) ---
+  DELIVERED: { 
+    label: "Delivered", 
+    dot: "bg-emerald-500", text: "text-emerald-700", bg: "bg-emerald-50", border: "border-emerald-200" 
+  },
+  CANCELLED: { 
+    label: "Cancelled", 
+    dot: "bg-rose-500", text: "text-rose-700", bg: "bg-rose-50", border: "border-rose-200" 
   },
 };
 
@@ -64,7 +71,9 @@ const defaultConfig: StatusConfig = {
 };
 
 export default function OrderStatusBadge({ status }: Props) {
-  const config = statusConfig[status] ?? { ...defaultConfig, label: status };
+  // Normalize string safely to match our dictionary keys
+  const normalizedStatus = String(status || "PLACED").toUpperCase().replace(/\s+/g, '_');
+  const config = statusConfig[normalizedStatus] ?? { ...defaultConfig, label: status };
 
   return (
     <span

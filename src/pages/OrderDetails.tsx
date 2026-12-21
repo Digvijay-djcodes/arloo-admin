@@ -3,7 +3,7 @@ import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { 
   ArrowLeft, Package, Store, Clock, ShieldCheck, 
   CreditCard, Truck, Calendar, XCircle, Receipt,
-  AlertCircle, Wallet
+  AlertCircle, Wallet, Wrench, UtensilsCrossed
 } from "lucide-react";
 import { toast } from "sonner"; 
 import { collection, query, where, getDocs } from "firebase/firestore";
@@ -27,7 +27,6 @@ const formatCurrency = (amount: string | number | undefined) => {
   return `₹${num.toLocaleString("en-IN")}`;
 };
 
-// FIX: Increased gap slightly (gap-1.5) and changed leading-tight to leading-relaxed for proper multi-line spacing
 const DataField = ({ label, value, highlight = false }: { label: string, value: React.ReactNode, highlight?: boolean }) => (
   <div className="flex flex-col gap-1.5">
     <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</span>
@@ -43,18 +42,7 @@ export default function OrderDetails() {
   const location = useLocation();
   const { orderNo } = useParams();
   
-  const isHistory = location.pathname.includes("/order-history");
-  const backPath = isHistory ? "/order-history" : "/live-orders";
-  const backLabel = isHistory ? "Back to Order History" : "Back to Live Orders";
-
-  type OrderWithExtras = Order & {
-    updatedByName?: string;
-    assignedByName?: string;
-    deliveryPartnerName?: string;
-    deliveryPartnerPhone?: string;
-  };
-
-  const [order, setOrder] = useState<OrderWithExtras>();
+  const [order, setOrder] = useState<Order>();
   const [loading, setLoading] = useState(true);
   const [creditInfo, setCreditInfo] = useState<{totalCredit: number, creditLimit: number} | null>(null);
 
@@ -66,7 +54,16 @@ export default function OrderDetails() {
 
   const [adminName, setAdminName] = useState<string>(user?.displayName || user?.email || "Admin");
 
-  // Fetch true admin name to prevent showing emails
+  // DYNAMIC BACK BUTTON FIX
+  const isHistory = location.pathname.includes("/order-history");
+  const getBackPath = () => {
+    if (isHistory) return "/order-history";
+    if (!order) return "/live-orders/shops"; // fallback
+    return order.isRestaurant ? "/live-orders/restaurants" : "/live-orders/shops";
+  };
+  const backPath = getBackPath();
+  const backLabel = isHistory ? "Back to Order History" : (order?.isRestaurant ? "Back to Restaurant Orders" : "Back to Shop & Equipment");
+
   useEffect(() => {
     if (!user?.displayName && user?.email) {
       const fetchRealName = async () => {
@@ -90,7 +87,7 @@ export default function OrderDetails() {
   useEffect(() => {
     async function loadData() {
       if (!orderNo) return;
-      const firebaseOrder = (await getOrderByOrderNo(orderNo)) as Order;
+      const firebaseOrder = await getOrderByOrderNo(orderNo);
       if (firebaseOrder) {
         setOrder(firebaseOrder);
         const paymentStr = String(firebaseOrder.payment_method || "").toLowerCase();
@@ -161,12 +158,8 @@ export default function OrderDetails() {
       success: () => {
         setOrder({ ...order, status: "DELIVERED", updatedByName: adminName, updatedAt: Date.now() });
         setDeliveredDialogOpen(false);
-        // Delivery = field verification: the partner physically stood at the
-        // shop. This (plus KYC) is what unlocks the buyer's credit line.
-        const uid = (order as unknown as { firebaseUid?: string }).firebaseUid || "";
-        markShopFieldVerified(uid, adminName).catch((e) =>
-          console.error("Field-verify write failed:", e)
-        );
+        const uid = order.firebaseUid || "";
+        markShopFieldVerified(uid, adminName).catch((e) => console.error("Field-verify write failed:", e));
         return `Order #${order.orderNo} marked as delivered!`;
       },
       error: "Failed to mark order as delivered."
@@ -222,7 +215,7 @@ export default function OrderDetails() {
                 </div>
               </div>
               <div className="pt-2">
-                <OrderTimeline status={order.status} />
+                <OrderTimeline status={order.status} isRestaurant={order.isRestaurant} />
               </div>
             </div>
 
@@ -232,15 +225,15 @@ export default function OrderDetails() {
                   <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-orange-50 text-orange-600 border border-orange-100 shadow-sm transition-transform duration-300 group-hover:scale-110">
                     <Store size={18} strokeWidth={2.5} />
                   </div>
-                  <h3 className="text-base font-black text-slate-900 tracking-tight">Shop Profile</h3>
+                  <h3 className="text-base font-black text-slate-900 tracking-tight">{order.isRestaurant ? "Restaurant Profile" : "Shop Profile"}</h3>
                 </div>
                 <div className="grid grid-cols-2 gap-y-6 gap-x-4">
-                  <DataField label="Shop Name" value={order.shopName} highlight />
+                  <DataField label="Name" value={order.shopName} highlight />
                   <DataField label="Owner" value={order.ownerName} />
-                  <DataField label="Phone" value={order.ownerPhone} />
-                  <DataField label="Customer ID" value={order.userId} />
+                  <DataField label="Phone" value={order.ownerPhone || "-"} />
+                  <DataField label="Customer ID" value={order.userId || order.firebaseUid || "-"} />
                   <div className="col-span-2">
-                    <DataField label="Address" value={order.shopAddress} />
+                    <DataField label={order.isRestaurant ? "Delivery Address" : "Address"} value={order.deliveryAddress || order.shopAddress} />
                   </div>
                 </div>
               </div>
@@ -253,42 +246,108 @@ export default function OrderDetails() {
                   <h3 className="text-base font-black text-slate-900 tracking-tight">Order Metadata</h3>
                 </div>
                 <div className="grid grid-cols-2 gap-y-6 gap-x-4">
-                  <DataField label="Delivery Date" value={order.delivery_date} highlight />
-                  <DataField label="Delivery Time" value={order.delivery_time} />
+                  <DataField label="Delivery Date" value={order.delivery_date || "-"} highlight />
+                  <DataField label="Time Slot" value={order.deliveryTimeSlot || order.delivery_time || "-"} />
                   <DataField label="Payment Method" value={order.payment_method} />
                   <DataField label="Order Type" value={order.order_type} />
-                  <div className="col-span-2 border-t border-slate-100 pt-4">
-                    <DataField label="Created At" value={new Date(order.createdAt).toLocaleString()} />
-                  </div>
+                  {order.isRestaurant && order.etaMinutes && (
+                    <div className="col-span-2 border-t border-slate-100 pt-4">
+                      <DataField label="ETA (Minutes)" value={`${order.etaMinutes} mins`} highlight />
+                    </div>
+                  )}
+                  {!order.isRestaurant && (
+                     <div className="col-span-2 border-t border-slate-100 pt-4">
+                       <DataField label="Created At" value={new Date(order.createdAt).toLocaleString()} />
+                     </div>
+                  )}
                 </div>
               </div>
             </div>
 
-            <div className="group bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-sm transition-transform duration-300 group-hover:scale-110">
-                  <Package size={18} strokeWidth={2.5} />
+            {/* CONDITIONAL RENDER: Restaurant Menu vs Equipment vs Poultry */}
+            {order.isRestaurant ? (
+              <div className="group bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60">
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 border border-amber-100 shadow-sm transition-transform duration-300 group-hover:scale-110">
+                      <UtensilsCrossed size={18} strokeWidth={2.5} />
+                    </div>
+                    <h3 className="text-base font-black text-slate-900 tracking-tight">Restaurant Menu Items</h3>
+                  </div>
+                  {order.totalKg && (
+                    <span className="text-[12px] font-bold text-slate-500 bg-slate-50 px-3 py-1 rounded-lg border border-slate-200">Total: {order.totalKg} kg</span>
+                  )}
                 </div>
-                <h3 className="text-base font-black text-slate-900 tracking-tight">Poultry Specifications</h3>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 gap-x-6">
-                <DataField label="Chicken Type" value={order.chicken_type} highlight />
-                <DataField label="Total Weight" value={order.total_weight ? `${order.total_weight} kg` : "-"} highlight />
-                <DataField label="Total Birds" value={order.total_birds} />
-                <DataField label="Applied Rate" value={order.price_per_kg ? `${formatCurrency(order.price_per_kg)} /kg` : "-"} highlight />
+                <div className="space-y-4">
+                  {order.items?.map((item, idx) => (
+                    <div key={idx} className="flex items-center justify-between border-b border-slate-100 pb-4 last:border-0 last:pb-0">
+                      <div className="flex flex-col gap-1">
+                        <span className="text-[14px] font-bold text-slate-800">
+                          {item.name} 
+                          {item.category && <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest ml-2 bg-slate-50 border px-1.5 py-0.5 rounded">{item.category}</span>}
+                        </span>
+                        <span className="text-[12px] font-medium text-slate-500">Qty: {item.qty} {item.unit} × ₹{item.pricePerKg}/{item.unit}</span>
+                      </div>
+                      <span className="text-[15px] font-black text-slate-900">₹{((item.qty || 0) * (item.pricePerKg || 0)).toLocaleString("en-IN")}</span>
+                    </div>
+                  ))}
+                </div>
                 
-                {order.order_type === "WEIGHT" && (
-                  <DataField label="Split Weight" value={order.split_weight} />
-                )}
-                {order.order_type === "CAGE" && (
-                  <>
-                    <DataField label="Cage Count" value={order.cage_count} />
-                    <DataField label="Birds Per Cage" value={order.birds_per_cage} />
-                    <DataField label="Weight Range" value={order.cage_range} />
-                  </>
+                {/* Advanced Financials for Restaurant */}
+                {(order.subtotal || order.gstAmount) && (
+                  <div className="mt-6 border-t border-slate-100 pt-5 flex flex-col gap-2 text-right">
+                    {order.subtotal && <div className="flex justify-end gap-6 text-[13px] font-bold text-slate-500"><span>Subtotal:</span> <span className="text-slate-900 min-w-[80px]">₹{order.subtotal.toLocaleString("en-IN")}</span></div>}
+                    {order.gstAmount && <div className="flex justify-end gap-6 text-[13px] font-bold text-slate-500"><span>GST ({order.gstPercent || 0}%):</span> <span className="text-slate-900 min-w-[80px]">₹{order.gstAmount.toLocaleString("en-IN")}</span></div>}
+                  </div>
                 )}
               </div>
-            </div>
+            ) : order.isEquipment ? (
+              <div className="group bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-sm transition-transform duration-300 group-hover:scale-110">
+                    <Wrench size={18} strokeWidth={2.5} />
+                  </div>
+                  <h3 className="text-base font-black text-slate-900 tracking-tight">Equipment Specifications</h3>
+                </div>
+                <div className="space-y-4">
+                  {order.items?.map((item, idx) => (
+                    <div key={idx} className="flex items-center justify-between border-b border-slate-100 pb-4 last:border-0 last:pb-0">
+                      <div className="flex flex-col gap-1">
+                        <span className="text-[14px] font-bold text-slate-800">{item.name}</span>
+                        <span className="text-[12px] font-medium text-slate-500">Qty: {item.quantity} × ₹{item.price}</span>
+                      </div>
+                      <span className="text-[15px] font-black text-slate-900">₹{((item.quantity || 0) * (item.price || 0)).toLocaleString("en-IN")}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="group bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-sm transition-transform duration-300 group-hover:scale-110">
+                    <Package size={18} strokeWidth={2.5} />
+                  </div>
+                  <h3 className="text-base font-black text-slate-900 tracking-tight">Poultry Specifications</h3>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 gap-x-6">
+                  <DataField label="Chicken Type" value={order.chicken_type} highlight />
+                  <DataField label="Total Weight" value={order.total_weight ? `${order.total_weight} kg` : "-"} highlight />
+                  <DataField label="Total Birds" value={order.total_birds} />
+                  <DataField label="Applied Rate" value={order.price_per_kg ? `${formatCurrency(order.price_per_kg)} /kg` : "-"} highlight />
+                  
+                  {order.order_type === "WEIGHT" && (
+                    <DataField label="Split Weight" value={order.split_weight} />
+                  )}
+                  {order.order_type === "CAGE" && (
+                    <>
+                      <DataField label="Cage Count" value={order.cage_count} />
+                      <DataField label="Birds Per Cage" value={order.birds_per_cage} />
+                      <DataField label="Weight Range" value={order.cage_range} />
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
 
             {isCreditOrder && creditInfo && (
               <div className="group bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60">
@@ -383,7 +442,7 @@ export default function OrderDetails() {
                     </div>
                     <div className="flex justify-between items-center pb-1">
                       <span className="text-[12px] text-slate-500 font-bold uppercase tracking-wider">Delivery</span>
-                      <span className="text-[13px] font-black text-slate-900">{order.delivery_date}</span>
+                      <span className="text-[13px] font-black text-slate-900">{order.delivery_date || "-"}</span>
                     </div>
                   </div>
 
@@ -393,7 +452,7 @@ export default function OrderDetails() {
                       {order.total_cost === "PENDING" ? "Pending" : formatCurrency(order.total_cost)}
                     </span>
                     
-                    {order.total_cost !== "PENDING" && order.price_per_kg && order.total_weight && (
+                    {!order.isEquipment && !order.isRestaurant && order.total_cost !== "PENDING" && order.price_per_kg && order.total_weight && (
                       <div className="mt-2 inline-flex items-center justify-center bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm w-full sm:w-auto">
                         <p className="text-[12px] font-bold text-slate-600">
                           {order.total_weight} kg <span className="text-slate-300 mx-1">×</span> <span className="text-slate-900">{formatCurrency(order.price_per_kg)}</span> <span className="text-slate-400">/kg</span>
