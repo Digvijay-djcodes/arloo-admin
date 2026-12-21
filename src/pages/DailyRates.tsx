@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useAuth } from "@/context/AuthContext"; 
 import { ratesService } from "@/services/rates.service";
+import { fetchAllTerritories } from "@/services/territory.service";
 import { db } from "@/lib/firebase"; 
 import { collection, collectionGroup, query, where, getDocs, writeBatch, doc } from "firebase/firestore";
 import { MapPin, Clock, CheckCircle2, Search, AlertCircle, Save, IndianRupee, Info, CalendarClock, ChevronDown } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import type { DistrictItem } from "@/types/territory";
 
 const getFirebaseFormattedDate = (offsetDays: number) => {
   const date = new Date();
@@ -29,10 +31,20 @@ const getBatchInfo = (dateString: string) => {
   return { batchId, startDate: mStr, endDate: sStr };
 };
 
+interface RateDistrictOption {
+  id: string;
+  districtName: string;
+  stateName: string;
+  stateCode: string;
+  stateId?: string;
+  districtId?: string;
+}
+
 export default function DailyRates() {
-  const { user } = useAuth(); 
+  const { user, adminData } = useAuth(); 
   
-  const [availableDistricts, setAvailableDistricts] = useState<{ id: string, districtName: string, stateName: string, stateCode: string }[]>([]);
+  const [rawDistricts, setRawDistricts] = useState<RateDistrictOption[]>([]);
+  const [territoryDistricts, setTerritoryDistricts] = useState<DistrictItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -53,45 +65,85 @@ export default function DailyRates() {
 
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState({ text: "", type: "" });
-  const [adminName, setAdminName] = useState<string>("Admin");
 
-  useEffect(() => {
-    const fetchRealName = async () => {
-      if (!user?.email) return;
-      try {
-        const snap = await getDocs(collection(db, "admins"));
-        let found = false;
-        snap.forEach(doc => {
-          if (doc.data().email?.toLowerCase() === user.email?.toLowerCase()) {
-            setAdminName(doc.data().employeeName || user.email?.split('@')[0] || "Admin");
-            found = true;
-          }
-        });
-        if (!found) setAdminName(user.displayName || user.email?.split('@')[0] || "Admin");
-      } catch {
-        setAdminName(user.displayName || user.email?.split('@')[0] || "Admin");
-      }
-    };
-    fetchRealName();
-  }, [user]);
+  const adminName = adminData?.employeeName || user?.displayName || user?.email?.split("@")[0] || "Admin";
 
   useEffect(() => {
     const fetchDistricts = async () => {
       try {
-        const ratesSnapshot = await getDocs(collection(db, "rates")); 
-        const districts = ratesSnapshot.docs.map(doc => ({
-          id: doc.id, 
-          districtName: doc.data().districtName || "Unknown", 
-          stateName: doc.data().stateName || "Unknown",
-          stateCode: doc.data().stateCode || "Unknown"
+        const [ratesSnapshot, territories] = await Promise.all([
+          getDocs(collection(db, "rates")),
+          fetchAllTerritories().catch(() => ({ states: [], districts: [], zones: [] })),
+        ]);
+
+        setTerritoryDistricts(territories.districts);
+
+        const districts: RateDistrictOption[] = ratesSnapshot.docs.map(docSnap => ({
+          id: docSnap.id, 
+          districtName: docSnap.data().districtName || "Unknown", 
+          stateName: docSnap.data().stateName || "Unknown",
+          stateCode: docSnap.data().stateCode || "Unknown",
+          stateId: docSnap.data().stateId || "",
+          districtId: docSnap.data().districtId || "",
         }));
-        setAvailableDistricts(districts);
+        setRawDistricts(districts);
       } catch {
         console.error("Failed to load districts");
       }
     };
     fetchDistricts();
   }, []);
+
+  // Scope available districts strictly to admin's role & territory
+  const availableDistricts = useMemo(() => {
+    if (!adminData?.role) return [];
+    if (adminData.role === "SUPER_ADMIN") return rawDistricts;
+
+    const allowedDistrictIds = new Set((adminData.districtIds || []).map((id) => String(id).toLowerCase()));
+    const allowedDistrictNames = new Set((adminData.districtNames || []).map((n) => String(n).trim().toLowerCase()));
+
+    return rawDistricts.filter((d) => {
+      // Match against territory master if available
+      const matchedMaster = territoryDistricts.find(
+        (td) =>
+          td.id === d.id ||
+          td.id === d.districtId ||
+          td.code?.toLowerCase() === d.id.toLowerCase() ||
+          td.name.trim().toLowerCase() === d.districtName.trim().toLowerCase()
+      );
+
+      if (adminData.role === "STATE_ADMIN") {
+        if (adminData.stateId) {
+          return (
+            d.stateId === adminData.stateId ||
+            matchedMaster?.stateId === adminData.stateId ||
+            (adminData.stateName && d.stateName.trim().toLowerCase() === adminData.stateName.trim().toLowerCase())
+          );
+        }
+        return Boolean(adminData.stateName && d.stateName.trim().toLowerCase() === adminData.stateName.trim().toLowerCase());
+      }
+
+      if (adminData.role === "REGIONAL_ADMIN" || adminData.role === "DISTRICT_ADMIN") {
+        const idMatches =
+          allowedDistrictIds.has(d.id.toLowerCase()) ||
+          (d.districtId && allowedDistrictIds.has(d.districtId.toLowerCase())) ||
+          (matchedMaster && allowedDistrictIds.has(matchedMaster.id.toLowerCase()));
+        const nameMatches = allowedDistrictNames.has(d.districtName.trim().toLowerCase());
+        return Boolean(idMatches || nameMatches);
+      }
+
+      return false;
+    });
+  }, [rawDistricts, territoryDistricts, adminData]);
+
+  // Auto-select if the admin only has 1 district in scope (e.g. DISTRICT_ADMIN)
+  useEffect(() => {
+    if (availableDistricts.length === 1 && !docId) {
+      const only = availableDistricts[0];
+      setDocId(only.id);
+      setSearchQuery(`${only.districtName} (${only.id})`);
+    }
+  }, [availableDistricts, docId]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -135,6 +187,12 @@ export default function DailyRates() {
       return;
     }
 
+    // Double-check territory authorization before writing
+    if (!availableDistricts.some((d) => d.id === docId)) {
+      setMessage({ text: "Unauthorized: District is outside your assigned territory.", type: "error" });
+      return;
+    }
+
     setIsSaving(true);
     setMessage({ text: "", type: "" });
 
@@ -160,13 +218,19 @@ export default function DailyRates() {
 
       querySnapshot.forEach((orderDoc) => {
         const data = orderDoc.data();
-        const validStatuses = ["CONFIRMED", "ASSIGNED", "OUT_FOR_DELIVERY","DELIVERED"];
+        const validStatuses = ["CONFIRMED", "ASSIGNED", "OUT_FOR_DELIVERY", "DELIVERED"];
         const currentStatus = String(data.status || "").toUpperCase();
         
         if (!validStatuses.includes(currentStatus)) return; 
         
         const userId = String(data.userId || data.shopId || data.firebaseUid || "");
-        if (!userId.startsWith(docId)) return;
+        const matchesDistrict =
+          userId.startsWith(docId) ||
+          data.districtId === docId ||
+          data.districtCode === docId ||
+          (zoneMeta.districtName && String(data.districtName || "").trim().toLowerCase() === zoneMeta.districtName.trim().toLowerCase());
+
+        if (!matchesDistrict) return;
 
         const weight = Number(data.total_weight) || Number(data.weight) || 0;
         let newTotalCost = 0;
@@ -201,7 +265,6 @@ export default function DailyRates() {
 
       const batchDocRef = doc(db, "rateHistory", stateDocId, "districts", distDocId, "weekly_batches", batchId);
       
-      // FIX: Proper map nesting to avoid literal dot-notation string keys
       batch.set(batchDocRef, {
         batchId: batchId,
         startDate: startDate,
@@ -240,12 +303,13 @@ export default function DailyRates() {
     d.stateCode.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const handleSelectDistrict = (district: { id: string, districtName: string, stateName: string, stateCode: string }) => {
+  const handleSelectDistrict = (district: RateDistrictOption) => {
     setDocId(district.id);
     setSearchQuery(`${district.districtName} (${district.id})`);
     setIsDropdownOpen(false);
   };
 
+  const isSingleDistrictLocked = availableDistricts.length === 1;
   const selectedDateStr = targetDay === "today" ? dateStrings.today : dateStrings.tomorrow;
   const isAlreadyUpdated = zoneMeta?.lastTargetDateUpdated?.includes(selectedDateStr);
   const isEmergency = targetDay === "today" && !isAlreadyUpdated;
@@ -256,7 +320,7 @@ export default function DailyRates() {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h2 className="text-[28px] font-extrabold tracking-tight text-slate-900">Update Daily Rates</h2>
-            <p className="mt-1 text-sm font-medium text-slate-500">Update global rates and securely stamp active orders.</p>
+            <p className="mt-1 text-sm font-medium text-slate-500">Update district rates and securely stamp active orders.</p>
           </div>
         </div>
 
@@ -273,17 +337,27 @@ export default function DailyRates() {
                 <div className="relative w-full lg:w-80 group" ref={dropdownRef}>
                   <Search className="absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 group-focus-within:text-orange-500 transition-colors duration-300 z-10" />
                   <input 
-                    type="text" value={searchQuery} onFocus={() => setIsDropdownOpen(true)}
+                    type="text"
+                    value={searchQuery}
+                    readOnly={isSingleDistrictLocked}
+                    onFocus={() => { if (!isSingleDistrictLocked) setIsDropdownOpen(true); }}
                     onChange={(e) => {
+                      if (isSingleDistrictLocked) return;
                       setSearchQuery(e.target.value); setIsDropdownOpen(true);
                       if (docId) { setDocId(""); setZoneMeta(null); setRates({ broilerArlo: "", broilerMarket: "", eggArlo: "", eggMarket: "" }); }
                     }}
-                    className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-11 pr-10 text-sm font-medium text-slate-800 outline-none transition-all duration-300 placeholder:text-slate-400 focus:border-orange-400 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-orange-500/20 active:scale-[0.99]"
+                    className={`h-12 w-full rounded-xl border border-slate-200 pl-11 pr-10 text-sm font-medium outline-none transition-all duration-300 ${
+                      isSingleDistrictLocked
+                        ? "bg-slate-100 text-slate-700 font-bold cursor-not-allowed"
+                        : "bg-slate-50/50 text-slate-800 placeholder:text-slate-400 focus:border-orange-400 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-orange-500/20 active:scale-[0.99]"
+                    }`}
                     placeholder="Search District or State..."
                   />
-                  <ChevronDown className={`absolute right-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 pointer-events-none transition-transform duration-300 ${isDropdownOpen ? 'rotate-180 text-orange-500 scale-110' : ''}`} />
+                  {!isSingleDistrictLocked && (
+                    <ChevronDown className={`absolute right-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 pointer-events-none transition-transform duration-300 ${isDropdownOpen ? 'rotate-180 text-orange-500 scale-110' : ''}`} />
+                  )}
                   
-                  {isDropdownOpen && (
+                  {isDropdownOpen && !isSingleDistrictLocked && (
                     <div className="absolute top-full mt-2 w-full max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 animate-in fade-in zoom-in-95 duration-200 stylish-scrollbar">
                       {filteredDistricts.length > 0 ? (
                         <div className="py-2">
@@ -299,7 +373,7 @@ export default function DailyRates() {
                           ))}
                         </div>
                       ) : (
-                        <div className="px-4 py-6 text-center text-sm font-medium text-slate-500">No districts found.</div>
+                        <div className="px-4 py-6 text-center text-sm font-medium text-slate-500">No districts found in your territory.</div>
                       )}
                     </div>
                   )}

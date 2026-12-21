@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { collectionGroup, getDocs, query } from "firebase/firestore";
+import { collection, collectionGroup, getDocs, query } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { fetchAllTerritories, isRecordInAdminScope } from "@/services/territory.service";
+import { useAuth } from "@/context/AuthContext";
+import type { DistrictItem, ZoneItem } from "@/types/territory";
 import { 
   CheckCircle2, Search, Download, IndianRupee, 
   ChevronDown, SlidersHorizontal, Check, X, Wallet, CreditCard, 
@@ -11,6 +14,25 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+
+// --- SAFE DATE PARSER ---
+function parseFlexibleDate(dateStr: string | undefined): Date | null {
+  if (!dateStr || dateStr === "-") return null;
+  if (dateStr.includes("/") || dateStr.includes("-")) {
+    const sep = dateStr.includes("/") ? "/" : "-";
+    const parts = dateStr.split(sep);
+    if (parts.length === 3) {
+      if (parts[2].length === 4) {
+        return new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+      }
+      if (parts[0].length === 4) {
+        return new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+      }
+    }
+  }
+  const parsed = new Date(dateStr);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
 
 // --- THEME COMPONENTS ---
 interface StatCardProps {
@@ -104,10 +126,17 @@ interface PaymentRecord {
   shopName: string;
   ownerName: string;
   ownerPhone: string;
+  stateId: string;
+  districtId: string;
+  zoneId: string;
+  zoneName: string;
 }
 
 export default function PaymentHistory() {
-  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const { adminData } = useAuth();
+  const [rawPayments, setRawPayments] = useState<PaymentRecord[]>([]);
+  const [districts, setDistricts] = useState<DistrictItem[]>([]);
+  const [zones, setZones] = useState<ZoneItem[]>([]);
   const [loading, setLoading] = useState(true);
   
   // Filters
@@ -116,6 +145,8 @@ export default function PaymentHistory() {
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [dateFilter, setDateFilter] = useState("ALL_TIME");
   const [shopFilter, setShopFilter] = useState("ALL");
+  const [districtFilter, setDistrictFilter] = useState("ALL");
+  const [zoneFilter, setZoneFilter] = useState("ALL");
   const [filtersOpen, setFiltersOpen] = useState(false);
   
   const [fromDate, setFromDate] = useState<Date | undefined>();
@@ -130,6 +161,8 @@ export default function PaymentHistory() {
   const handleTypeChange = (val: string) => { setTypeFilter(val); setCurrentPage(1); };
   const handleDateChange = (val: string) => { setDateFilter(val); setCurrentPage(1); };
   const handleShopChange = (val: string) => { setShopFilter(val); setCurrentPage(1); };
+  const handleDistrictChange = (val: string) => { setDistrictFilter(val); setZoneFilter("ALL"); setCurrentPage(1); };
+  const handleZoneChange = (val: string) => { setZoneFilter(val); setCurrentPage(1); };
   const handleFromDateChange = (date: Date | undefined) => { setFromDate(date); setCurrentPage(1); };
   const handleToDateChange = (date: Date | undefined) => { setToDate(date); setCurrentPage(1); };
 
@@ -137,32 +170,83 @@ export default function PaymentHistory() {
     const fetchLedgerAndShops = async () => {
       setLoading(true);
       try {
-        const [paymentsSnap, ordersSnap] = await Promise.all([
+        const [paymentsSnap, ordersSnap, shopsSnap, territories] = await Promise.all([
           getDocs(query(collectionGroup(db, "payments"))),
-          getDocs(query(collectionGroup(db, "orders")))
+          getDocs(query(collectionGroup(db, "orders"))),
+          getDocs(collection(db, "shops")),
+          fetchAllTerritories().catch(() => ({ states: [], districts: [], zones: [] })),
         ]);
 
+        setDistricts(territories.districts);
+        setZones(territories.zones);
+
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const shopDict: Record<string, any> = {};
-        ordersSnap.forEach((doc) => {
-          const d = doc.data();
-          const details = { shopName: d.shopName || "-", ownerName: d.ownerName || "-", ownerPhone: d.ownerPhone || "-" };
-          if (d.orderNo) shopDict[d.orderNo] = details;
-          if (d.firebaseUid || d.userId) shopDict[d.firebaseUid || d.userId] = details; 
+        const shopById: Record<string, any> = {};
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const shopByName: Record<string, any> = {};
+
+        shopsSnap.forEach((docSnap) => {
+          const s = docSnap.data();
+          const info = {
+            shopName: s.shopName || "-",
+            ownerName: s.ownerName || "-",
+            ownerPhone: s.ownerPhone || "-",
+            stateId: s.stateId || "",
+            districtId: s.districtId || "",
+            zoneId: s.zoneId || "",
+            zoneName: s.zoneName || "",
+          };
+          shopById[docSnap.id] = info;
+          if (s.userId) shopById[String(s.userId)] = info;
+          if (s.shopName) shopByName[String(s.shopName).trim().toLowerCase()] = info;
+        });
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const orderDict: Record<string, any> = {};
+        ordersSnap.forEach((docSnap) => {
+          const d = docSnap.data();
+          const uid = String(d.firebaseUid || d.userId || d.shopId || "");
+          const nameKey = String(d.shopName || "").trim().toLowerCase();
+          const shopMeta = (uid && shopById[uid]) || (nameKey && shopByName[nameKey]) || {};
+
+          const details = {
+            shopName: d.shopName || shopMeta.shopName || "-",
+            ownerName: d.ownerName || shopMeta.ownerName || "-",
+            ownerPhone: d.ownerPhone || shopMeta.ownerPhone || "-",
+            stateId: d.stateId || shopMeta.stateId || "",
+            districtId: d.districtId || shopMeta.districtId || "",
+            zoneId: d.zoneId || shopMeta.zoneId || "",
+            zoneName: d.zoneName || shopMeta.zoneName || "",
+          };
+          if (d.orderNo) orderDict[d.orderNo] = details;
+          if (uid) orderDict[uid] = details;
         });
         
         const ledgerData: PaymentRecord[] = [];
 
-        paymentsSnap.forEach((doc) => {
-          const data = doc.data();
+        paymentsSnap.forEach((docSnap) => {
+          const data = docSnap.data();
+          const parentShopUid = docSnap.ref.parent.parent?.id || "";
           const pDate = data.paymentDate || "";
           const pureDateStr = pDate.includes(",") ? pDate.split(",")[0].trim() : pDate;
           
           const isCredit = String(data.orderId || "").toUpperCase().startsWith("CREDIT");
-          const mappedShop = shopDict[data.orderId] || shopDict[data.uid] || { shopName: "Unknown", ownerName: "-", ownerPhone: "-" };
+          const mappedShop =
+            orderDict[data.orderId] ||
+            orderDict[data.uid] ||
+            shopById[data.uid] ||
+            shopById[parentShopUid] || {
+              shopName: "Unknown",
+              ownerName: "-",
+              ownerPhone: "-",
+              stateId: data.stateId || "",
+              districtId: data.districtId || "",
+              zoneId: data.zoneId || "",
+              zoneName: data.zoneName || "",
+            };
 
           ledgerData.push({
-            id: doc.id,
+            id: docSnap.id,
             orderId: data.orderId || "-",
             invoiceId: data.invoiceId || "-",
             amount: data.amount || 0,
@@ -182,7 +266,7 @@ export default function PaymentHistory() {
         });
 
         ledgerData.sort((a, b) => b.createdAt - a.createdAt);
-        setPayments(ledgerData);
+        setRawPayments(ledgerData);
       } catch (error) {
         console.error("Failed to fetch payment history:", error);
       } finally {
@@ -191,6 +275,12 @@ export default function PaymentHistory() {
     };
     fetchLedgerAndShops();
   }, []);
+
+  const payments = useMemo(() => {
+    return rawPayments.filter((p) =>
+      isRecordInAdminScope({ stateId: p.stateId, districtId: p.districtId, zoneId: p.zoneId }, adminData)
+    );
+  }, [rawPayments, adminData]);
 
   const parseAmount = (val: string | number) => Number(String(val).replace(/[^0-9.-]+/g, "")) || 0;
 
@@ -211,8 +301,8 @@ export default function PaymentHistory() {
 
   const filteredByDate = payments.filter((p) => {
     if (dateFilter === "ALL_TIME") return true;
-    const date = new Date(p.pureDate);
-    if (isNaN(date.getTime())) return false;
+    const date = parseFlexibleDate(p.pureDate);
+    if (!date) return false;
 
     switch (dateFilter) {
       case "TODAY": return date.toDateString() === now.toDateString();
@@ -249,8 +339,10 @@ export default function PaymentHistory() {
       : typeFilter === "CREDIT" ? p.isCreditRepayment : !p.isCreditRepayment;
 
     const matchesShop = shopFilter === "ALL" ? true : p.shopName === shopFilter;
+    const matchesDistrict = districtFilter === "ALL" ? true : p.districtId === districtFilter;
+    const matchesZone = zoneFilter === "ALL" ? true : p.zoneId === zoneFilter;
     
-    return matchesSearch && matchesMethod && matchesType && matchesShop;
+    return matchesSearch && matchesMethod && matchesType && matchesShop && matchesDistrict && matchesZone;
   });
 
   const totalRevenue = filteredPayments.reduce((sum, p) => sum + parseAmount(p.amount), 0);
@@ -259,6 +351,14 @@ export default function PaymentHistory() {
 
   const totalPages = Math.ceil(filteredPayments.length / itemsPerPage);
   const paginatedPayments = filteredPayments.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+  const scopedDistricts = districts.filter((d) => d.isActive && isRecordInAdminScope({ stateId: d.stateId, districtId: d.id }, adminData));
+  const scopedZones = zones.filter(
+    (z) =>
+      z.isActive &&
+      isRecordInAdminScope(z, adminData) &&
+      (districtFilter === "ALL" || z.districtId === districtFilter)
+  );
 
   const dateOptions = [
     { label: "All Time", value: "ALL_TIME" },
@@ -274,21 +374,30 @@ export default function PaymentHistory() {
   ];
   const methodOptions = [{ label: "All Methods", value: "ALL" }, ...uniqueMethods.map((m) => ({ label: m, value: m }))];
   const shopOptions = [{ label: "All Shops", value: "ALL" }, ...uniqueShops.map((s) => ({ label: s, value: s }))];
+  const districtOptions = [{ label: "All Districts", value: "ALL" }, ...scopedDistricts.map((d) => ({ label: d.name, value: d.id }))];
+  const zoneOptions = [{ label: "All Zones", value: "ALL" }, ...scopedZones.map((z) => ({ label: `${z.name} (${z.districtName})`, value: z.id }))];
 
-  const activeExtraFilters = [methodFilter !== "ALL", typeFilter !== "ALL", shopFilter !== "ALL"].filter(Boolean).length;
+  const activeExtraFilters = [
+    methodFilter !== "ALL",
+    typeFilter !== "ALL",
+    shopFilter !== "ALL",
+    districtFilter !== "ALL",
+    zoneFilter !== "ALL",
+  ].filter(Boolean).length;
   const hasAnyFilterActive = search !== "" || dateFilter !== "ALL_TIME" || activeExtraFilters > 0;
   
   const clearAllFilters = () => { 
     setSearch(""); setDateFilter("ALL_TIME"); setMethodFilter("ALL"); 
-    setTypeFilter("ALL"); setShopFilter("ALL"); setFromDate(undefined); setToDate(undefined); 
+    setTypeFilter("ALL"); setShopFilter("ALL"); setDistrictFilter("ALL");
+    setZoneFilter("ALL"); setFromDate(undefined); setToDate(undefined); 
     setCurrentPage(1);
   };
 
   const handleExportCSV = () => {
     if (filteredPayments.length === 0) return;
-    const headers = ["Transaction ID", "Category", "Shop Name", "Contact", "Order ID", "Date", "Method", "Coins Used", "Online Paid", "Total Amount (INR)", "Status"];
+    const headers = ["Transaction ID", "Category", "Shop Name", "Zone", "Contact", "Order ID", "Date", "Method", "Coins Used", "Online Paid", "Total Amount (INR)", "Status"];
     const csvRows = filteredPayments.map((p) => {
-      return [`"${p.transactionId}"`, `"${p.isCreditRepayment ? 'CREDIT REPAYMENT' : 'DIRECT ORDER'}"`, `"${p.shopName}"`, `"${p.ownerPhone}"`, `"${p.orderId}"`, `"${p.paymentDate}"`, `"${p.paymentMethod}"`, p.coinsValue, p.onlinePaid, parseAmount(p.amount), `"${p.status}"`].join(",");
+      return [`"${p.transactionId}"`, `"${p.isCreditRepayment ? 'CREDIT REPAYMENT' : 'DIRECT ORDER'}"`, `"${p.shopName}"`, `"${p.zoneName || "-"}"`, `"${p.ownerPhone}"`, `"${p.orderId}"`, `"${p.paymentDate}"`, `"${p.paymentMethod}"`, p.coinsValue, p.onlinePaid, parseAmount(p.amount), `"${p.status}"`].join(",");
     });
 
     const csvString = [headers.join(","), ...csvRows].join("\n");
@@ -402,15 +511,27 @@ export default function PaymentHistory() {
 
               {filtersOpen && (
                 <div className="mt-5 flex flex-wrap gap-4 border-t border-slate-100 pt-5 animate-in fade-in slide-in-from-top-2 duration-300">
-                  <div className="flex flex-col gap-2 flex-1 min-w-[180px]">
+                  {scopedDistricts.length > 1 && (
+                    <div className="flex flex-col gap-2 flex-1 min-w-[160px]">
+                      <label className="px-1 text-[11px] font-black uppercase tracking-widest text-slate-400">District</label>
+                      <PremiumSelect value={districtFilter} onChange={handleDistrictChange} options={districtOptions} />
+                    </div>
+                  )}
+                  {scopedZones.length > 0 && (
+                    <div className="flex flex-col gap-2 flex-1 min-w-[160px]">
+                      <label className="px-1 text-[11px] font-black uppercase tracking-widest text-slate-400">Zone</label>
+                      <PremiumSelect value={zoneFilter} onChange={handleZoneChange} options={zoneOptions} />
+                    </div>
+                  )}
+                  <div className="flex flex-col gap-2 flex-1 min-w-[160px]">
                     <label className="px-1 text-[11px] font-black uppercase tracking-widest text-slate-400">Payment Type</label>
                     <PremiumSelect value={typeFilter} onChange={handleTypeChange} options={typeOptions} />
                   </div>
-                  <div className="flex flex-col gap-2 flex-1 min-w-[180px]">
+                  <div className="flex flex-col gap-2 flex-1 min-w-[160px]">
                     <label className="px-1 text-[11px] font-black uppercase tracking-widest text-slate-400">Payment Method</label>
                     <PremiumSelect value={methodFilter} onChange={handleMethodChange} options={methodOptions} />
                   </div>
-                  <div className="flex flex-col gap-2 flex-1 min-w-[180px]">
+                  <div className="flex flex-col gap-2 flex-1 min-w-[160px]">
                     <label className="px-1 text-[11px] font-black uppercase tracking-widest text-slate-400">Shop Details</label>
                     <PremiumSelect value={shopFilter} onChange={handleShopChange} options={shopOptions} />
                   </div>
@@ -442,7 +563,6 @@ export default function PaymentHistory() {
                 <Table>
                   <TableHeader className="sticky top-0 z-10 bg-slate-50/80 backdrop-blur-md">
                     <TableRow className="border-b border-slate-200 hover:bg-transparent">
-                      {/* Properly spaced out 7 columns */}
                       <TableHead className="pl-6 w-[16%] min-w-[160px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Transaction ID</TableHead>
                       <TableHead className="w-[14%] min-w-[140px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Category</TableHead>
                       <TableHead className="w-[17%] min-w-[160px] text-[11px] font-black uppercase tracking-widest text-slate-500 h-12">Shop & Contact</TableHead>
@@ -469,7 +589,6 @@ export default function PaymentHistory() {
                             <span className={`font-black text-[14px] font-mono tracking-tight ${payment.isCreditRepayment ? 'text-indigo-600' : 'text-slate-900'}`}>{payment.transactionId}</span>
                           </TableCell>
                           
-                          {/* Restored standalone Category column for clean spacing */}
                           <TableCell className="py-4">
                             {payment.isCreditRepayment ? (
                               <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest bg-indigo-100 text-indigo-700 border border-indigo-200">
@@ -484,7 +603,10 @@ export default function PaymentHistory() {
 
                           <TableCell className="py-4">
                             <div className="flex flex-col">
-                              <span className="font-bold text-[14px] text-slate-800 flex items-center gap-1.5"><Store size={14} className="text-slate-400"/> {payment.shopName}</span>
+                              <span className="font-bold text-[14px] text-slate-800 flex items-center gap-1.5">
+                                <Store size={14} className="text-slate-400"/> {payment.shopName}
+                                {payment.zoneName && <span className="text-[11px] font-bold text-orange-600">({payment.zoneName})</span>}
+                              </span>
                               <span className="text-[11px] font-bold text-slate-500 mt-0.5">{payment.ownerName} · <Phone size={10} className="inline mr-0.5"/>{payment.ownerPhone}</span>
                             </div>
                           </TableCell>

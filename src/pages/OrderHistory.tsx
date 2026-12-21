@@ -1,8 +1,12 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Eye, Search, CheckCircle2, XCircle, IndianRupee, History, Download, ChevronDown, SlidersHorizontal, Check, X } from "lucide-react";
 import { subscribeToOrders } from "@/services/orders.service";
+import { subscribeToShops } from "@/services/shops.service";
+import { fetchAllTerritories, isRecordInAdminScope } from "@/services/territory.service";
+import { useAuth } from "@/context/AuthContext";
 import type { Order } from "@/types/order";
+import type { ZoneItem } from "@/types/territory";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -14,20 +18,17 @@ import OrderStatusBadge from "@/components/orders/OrderStatusBadge";
 function parseIndianDate(dateStr: string | undefined): Date | null {
   if (!dateStr) return null;
   
-  // If the date is formatted as DD/MM/YYYY or DD-MM-YYYY
   if (dateStr.includes('/') || dateStr.includes('-')) {
     const separator = dateStr.includes('/') ? '/' : '-';
     const parts = dateStr.split(separator);
     
     if (parts.length === 3) {
-      // If year is at the end (e.g., DD/MM/YYYY)
       if (parts[2].length === 4) {
         const day = parseInt(parts[0], 10);
-        const month = parseInt(parts[1], 10) - 1; // JS months are 0-indexed
+        const month = parseInt(parts[1], 10) - 1;
         const year = parseInt(parts[2], 10);
         return new Date(year, month, day);
       }
-      // If year is at the start (e.g., YYYY-MM-DD)
       if (parts[0].length === 4) {
         const year = parseInt(parts[0], 10);
         const month = parseInt(parts[1], 10) - 1;
@@ -37,13 +38,12 @@ function parseIndianDate(dateStr: string | undefined): Date | null {
     }
   }
   
-  // Safe fallback
   const fallback = new Date(dateStr);
   return isNaN(fallback.getTime()) ? null : fallback;
 }
 
 // ---------------------------------------------------------------------------
-// Stat Card (ANIMATED)
+// Stat Card
 // ---------------------------------------------------------------------------
 interface StatCardProps {
   label: string;
@@ -78,7 +78,7 @@ function StatCard({ label, value, subtext, icon: Icon, tone }: StatCardProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Dropdown (ANIMATED)
+// Dropdown
 // ---------------------------------------------------------------------------
 interface PremiumSelectProps {
   value: string;
@@ -131,7 +131,11 @@ function PremiumSelect({ value, onChange, options, placeholder = "Select..." }: 
 // ---------------------------------------------------------------------------
 export default function OrderHistory() {
   const navigate = useNavigate();
-  const [orders, setOrders] = useState<Order[]>([]);
+  const { adminData } = useAuth();
+  const [rawOrders, setRawOrders] = useState<Order[]>([]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [shops, setShops] = useState<any[]>([]);
+  const [zones, setZones] = useState<ZoneItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   const location = useLocation();
@@ -145,6 +149,7 @@ export default function OrderHistory() {
   const [productFilter, setProductFilter] = useState("ALL");
   const [shopFilter, setShopFilter] = useState("ALL");
   const [paymentFilter, setPaymentFilter] = useState("ALL");
+  const [zoneFilter, setZoneFilter] = useState("ALL");
   const [dateFilter, setDateFilter] = useState("LAST_7_DAYS");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -154,13 +159,55 @@ export default function OrderHistory() {
   const itemsPerPage = 10;
 
   useEffect(() => {
-    const unsubscribe = subscribeToOrders((firebaseOrders) => { setOrders(firebaseOrders as Order[]); setLoading(false); });
-    return () => unsubscribe();
+    const unsubOrders = subscribeToOrders((firebaseOrders) => {
+      setRawOrders(firebaseOrders as Order[]);
+      setLoading(false);
+    });
+    const unsubShops = subscribeToShops((list) => setShops(list));
+    fetchAllTerritories().then((t) => setZones(t.zones)).catch(() => {});
+
+    return () => {
+      unsubOrders();
+      unsubShops();
+    };
   }, []);
 
-  // Helpers to safely extract Product and Type for the new B2B architecture
+  const shopLookup = useMemo(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const byId = new Map<string, any>();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const byName = new Map<string, any>();
+    shops.forEach((s) => {
+      if (s.id) byId.set(s.id, s);
+      if (s.userId) byId.set(String(s.userId), s);
+      if (s.shopName) byName.set(String(s.shopName).trim().toLowerCase(), s);
+    });
+    return { byId, byName };
+  }, [shops]);
+
+  const orders = useMemo(() => {
+    return rawOrders
+      .filter((o) => !o.isRestaurant)
+      .map((o) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const raw = o as any;
+        const buyerUid = raw.uid || raw.userId || raw.shopId || "";
+        const matchedShop =
+          (buyerUid && shopLookup.byId.get(String(buyerUid))) ||
+          (o.shopName && shopLookup.byName.get(o.shopName.trim().toLowerCase()));
+
+        return {
+          ...o,
+          _stateId: raw.stateId || matchedShop?.stateId || "",
+          _districtId: raw.districtId || matchedShop?.districtId || "",
+          _zoneId: raw.zoneId || matchedShop?.zoneId || "",
+          _zoneName: raw.zoneName || matchedShop?.zoneName || "",
+        };
+      })
+      .filter((o) => isRecordInAdminScope({ stateId: o._stateId, districtId: o._districtId, zoneId: o._zoneId }, adminData));
+  }, [rawOrders, shopLookup, adminData]);
+
   const getProductDisplay = (order: Order) => {
-    if (order.isRestaurant) return order.items ? `${order.items.length} Items` : "Bulk Supply";
     if (order.isEquipment) return order.items ? `${order.items.length} Equipments` : "Equipment";
     if (order.chicken_type) return order.chicken_type;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -170,12 +217,11 @@ export default function OrderHistory() {
   };
 
   const getTypeDisplay = (order: Order) => {
-    if (order.isRestaurant) return "B2B SUPPLY";
     if (order.isEquipment) return "EQUIPMENT";
     return order.order_type && order.order_type !== "EGG" ? order.order_type : "-";
   };
 
-  useEffect(() => { setCurrentPage(1); }, [search, statusFilter, productFilter, shopFilter, paymentFilter, dateFilter, fromDate, toDate, orderCategoryTab]);
+  useEffect(() => { setCurrentPage(1); }, [search, statusFilter, productFilter, shopFilter, paymentFilter, zoneFilter, dateFilter, fromDate, toDate, orderCategoryTab]);
 
   // Order history is strictly Delivered or Cancelled
   const historyOrders = orders.filter((order) => {
@@ -185,7 +231,6 @@ export default function OrderHistory() {
   
   const now = new Date();
 
-  // STRICTLY filters based on delivery date, fixing the JS Month/Day swap bug
   const filteredByDate = historyOrders.filter((order) => {
     const rawDate = order.delivery_date || order.deliveryDate;
     if (!rawDate) return false;
@@ -211,11 +256,9 @@ export default function OrderHistory() {
   });
 
   const filteredOrders = filteredByDate.filter((order) => {
-    // New B2B Category Logic
     const matchesCategoryTab = 
       orderCategoryTab === "ALL" ? true :
-      orderCategoryTab === "SHOP" ? (!order.isRestaurant && !order.isEquipment) :
-      orderCategoryTab === "RESTAURANT" ? order.isRestaurant :
+      orderCategoryTab === "SHOP" ? !order.isEquipment :
       orderCategoryTab === "EQUIPMENT" ? order.isEquipment : true;
 
     const query = search.toLowerCase();
@@ -226,10 +269,10 @@ export default function OrderHistory() {
     const matchesProduct = productFilter === "ALL" ? true : getProductDisplay(order) === productFilter || order.order_type === productFilter;
     const matchesShop = shopFilter === "ALL" ? true : order.shopName === shopFilter;
     const matchesPayment = paymentFilter === "ALL" ? true : order.payment_method === paymentFilter;
+    const matchesZone = zoneFilter === "ALL" ? true : order._zoneId === zoneFilter;
     
-    return matchesCategoryTab && matchesSearch && matchesStatus && matchesProduct && matchesShop && matchesPayment;
+    return matchesCategoryTab && matchesSearch && matchesStatus && matchesProduct && matchesShop && matchesPayment && matchesZone;
   }).sort((a, b) => {
-    // Sort strictly by delivery date descending (newest delivered first)
     const dateA = parseIndianDate(a.delivery_date || a.deliveryDate)?.getTime() || 0;
     const dateB = parseIndianDate(b.delivery_date || b.deliveryDate)?.getTime() || 0;
     return dateB - dateA;
@@ -246,23 +289,31 @@ export default function OrderHistory() {
   const totalPages = Math.ceil(filteredOrders.length / itemsPerPage);
   const paginatedOrders = filteredOrders.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
+  const scopedZones = zones.filter((z) => z.isActive && isRecordInAdminScope(z, adminData));
   const dateOptions = [{ label: "Today", value: "TODAY" }, { label: "Last 7 Days", value: "LAST_7_DAYS" }, { label: "Last 30 Days", value: "LAST_30_DAYS" }, { label: "This Month", value: "THIS_MONTH" }, { label: "Custom Range", value: "CUSTOM" }];
   const statusOptions = [{ label: "All Statuses", value: "ALL" }, { label: "Delivered", value: "DELIVERED" }, { label: "Cancelled", value: "CANCELLED" }];
   const productOptions = [{ label: "All Products", value: "ALL" }, ...[...new Set(historyOrders.map(getProductDisplay).filter(p => p !== "-"))].map((type) => ({ label: String(type), value: String(type) }))];
   const shopOptions = [{ label: "All Shops", value: "ALL" }, ...[...new Set(historyOrders.map((o) => o.shopName).filter(Boolean))].map((shop) => ({ label: String(shop), value: String(shop) }))];
   const paymentOptions = [{ label: "All Payments", value: "ALL" }, ...[...new Set(historyOrders.map((o) => o.payment_method).filter(Boolean))].map((payment) => ({ label: String(payment), value: String(payment) }))];
+  const zoneOptions = [{ label: "All Zones", value: "ALL" }, ...scopedZones.map((z) => ({ label: `${z.name} (${z.districtName})`, value: z.id }))];
 
-  const activeExtraFilters = [statusFilter !== "ALL", productFilter !== "ALL", shopFilter !== "ALL", paymentFilter !== "ALL"].filter(Boolean).length;
+  const activeExtraFilters = [
+    statusFilter !== "ALL",
+    productFilter !== "ALL",
+    shopFilter !== "ALL",
+    paymentFilter !== "ALL",
+    adminData?.role !== "ZONE_ADMIN" && zoneFilter !== "ALL",
+  ].filter(Boolean).length;
   const hasAnyFilterActive = search !== "" || dateFilter !== "LAST_7_DAYS" || activeExtraFilters > 0;
 
-  const clearAllFilters = () => { setSearch(""); setDateFilter("LAST_7_DAYS"); setStatusFilter("ALL"); setProductFilter("ALL"); setShopFilter("ALL"); setPaymentFilter("ALL"); setFromDate(""); setToDate(""); };
+  const clearAllFilters = () => { setSearch(""); setDateFilter("LAST_7_DAYS"); setStatusFilter("ALL"); setProductFilter("ALL"); setShopFilter("ALL"); setPaymentFilter("ALL"); setZoneFilter("ALL"); setFromDate(""); setToDate(""); };
 
   const handleExportCSV = () => {
     if (filteredOrders.length === 0) return;
-    const headers = ["Order ID", "Shop Name", "Owner Name", "Product", "Type", "Payment Method", "Total Amount (INR)", "Delivery Date", "Status"];
+    const headers = ["Order ID", "Shop Name", "Zone", "Owner Name", "Product", "Type", "Payment Method", "Total Amount (INR)", "Delivery Date", "Status"];
     const csvRows = filteredOrders.map((order) => {
       const amount = Number(String(order.total_cost).replace("₹", "").replaceAll(",", ""));
-      return [`"${order.orderNo || "-"}"`, `"${order.shopName || "-"}"`, `"${order.ownerName || "-"}"`, `"${getProductDisplay(order)}"`, `"${getTypeDisplay(order)}"`, `"${order.payment_method || "-"}"`, amount || 0, `"${order.delivery_date || order.deliveryDate || "-"}"`, `"${order.status || "-"}"`].join(",");
+      return [`"${order.orderNo || "-"}"`, `"${order.shopName || "-"}"`, `"${order._zoneName || "-"}"`, `"${order.ownerName || "-"}"`, `"${getProductDisplay(order)}"`, `"${getTypeDisplay(order)}"`, `"${order.payment_method || "-"}"`, amount || 0, `"${order.delivery_date || order.deliveryDate || "-"}"`, `"${order.status || "-"}"`].join(",");
     });
     const csvString = [headers.join(","), ...csvRows].join("\n");
     const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
@@ -339,6 +390,12 @@ export default function OrderHistory() {
 
               {filtersOpen && (
                 <div className="mt-5 flex flex-wrap gap-4 border-t border-slate-100 pt-5 animate-in fade-in slide-in-from-top-2 duration-300">
+                  {adminData?.role !== "ZONE_ADMIN" && (
+                    <div className="flex flex-col gap-2 flex-1 min-w-[160px]">
+                      <label className="px-1 text-[11px] font-black uppercase tracking-widest text-slate-400">Zone</label>
+                      <PremiumSelect value={zoneFilter} onChange={setZoneFilter} options={zoneOptions} />
+                    </div>
+                  )}
                   <div className="flex flex-col gap-2 flex-1 min-w-[160px]">
                     <label className="px-1 text-[11px] font-black uppercase tracking-widest text-slate-400">Status</label>
                     <PremiumSelect value={statusFilter} onChange={setStatusFilter} options={statusOptions} />
@@ -370,9 +427,8 @@ export default function OrderHistory() {
                   <span className="flex shrink-0 items-center justify-center px-2.5 py-0.5 rounded-lg bg-slate-100 text-xs font-bold text-slate-500">{filteredOrders.length}</span>
                 </CardTitle>
 
-                {/* --- CATEGORY TABS (B2B Upgrades) --- */}
                 <div className="flex bg-slate-100/80 p-1 rounded-xl w-full xl:w-fit border border-slate-200/50">
-                  {["ALL", "SHOP", "RESTAURANT", "EQUIPMENT"].map(tab => (
+                  {["ALL", "SHOP", "EQUIPMENT"].map(tab => (
                     <button
                       key={tab}
                       onClick={() => setOrderCategoryTab(tab)}
@@ -425,12 +481,15 @@ export default function OrderHistory() {
                           className={`group cursor-pointer border-b border-slate-100 transition-all duration-200 active:bg-orange-100/50 hover:bg-orange-50/50 ${idx % 2 === 1 ? "bg-slate-50/30" : "bg-white"}`}
                         >
                           <TableCell className="py-4 pl-6 font-black text-[14px] text-slate-900 group-hover:text-orange-600 transition-colors">{order.orderNo}</TableCell>
-                          <TableCell className="py-4 font-bold text-slate-600">{order.shopName || "-"}</TableCell>
+                          <TableCell className="py-4 font-bold text-slate-600">
+                            <div>{order.shopName || "-"}</div>
+                            {order._zoneName && <div className="text-[11px] font-medium text-slate-400">{order._zoneName}</div>}
+                          </TableCell>
                           <TableCell className="py-4 font-bold text-slate-600">{order.ownerName || "-"}</TableCell>
                           <TableCell className="py-4 font-bold text-slate-600">{getProductDisplay(order)}</TableCell>
                           <TableCell className="py-4 font-bold text-slate-600">{getTypeDisplay(order)}</TableCell>
                           <TableCell className="py-4 font-bold text-slate-600">{order.payment_method}</TableCell>
-                          <TableCell className="py-4 pr-6  font-black text-slate-900 text-[15px]">
+                          <TableCell className="py-4 pr-6 font-black text-slate-900 text-[15px]">
                             ₹{Number(String(order.total_cost).replace("₹", "").replaceAll(",", "")).toLocaleString("en-IN")}
                           </TableCell>
                           <TableCell className="py-4 font-bold text-slate-600">{order.delivery_date || order.deliveryDate || "-"}</TableCell>

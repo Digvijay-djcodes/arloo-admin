@@ -3,12 +3,13 @@ import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { 
   ArrowLeft, Package, Store, Clock, ShieldCheck, 
   CreditCard, Truck, Calendar, XCircle, Receipt,
-  AlertCircle, Wallet, Wrench, UtensilsCrossed
+  AlertCircle, Wallet, Wrench, UtensilsCrossed, ShieldAlert
 } from "lucide-react";
 import { toast } from "sonner"; 
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase"; 
 import { getOrderByOrderNo, updateOrderStatus, assignDeliveryPartner, markShopFieldVerified } from "@/services/orders.service";
+import { isRecordInAdminScope } from "@/services/territory.service";
 import OrderStatusBadge from "@/components/orders/OrderStatusBadge";
 import OrderTimeline from "@/components/orders/OrderTimeline";
 import OrderActions from "@/components/orders/OrderActions";
@@ -37,12 +38,14 @@ const DataField = ({ label, value, highlight = false }: { label: string, value: 
 );
 
 export default function OrderDetails() {
-  const { user } = useAuth();
+  const { user, adminData, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { orderNo } = useParams();
   
   const [order, setOrder] = useState<Order>();
+  const [resolvedZoneName, setResolvedZoneName] = useState<string>("");
+  const [outOfScope, setOutOfScope] = useState(false);
   const [loading, setLoading] = useState(true);
   const [creditInfo, setCreditInfo] = useState<{totalCredit: number, creditLimit: number} | null>(null);
 
@@ -52,44 +55,57 @@ export default function OrderDetails() {
   const [outForDeliveryDialogOpen, setOutForDeliveryDialogOpen] = useState(false);
   const [deliveredDialogOpen, setDeliveredDialogOpen] = useState(false);
 
-  const [adminName, setAdminName] = useState<string>(user?.displayName || user?.email || "Admin");
-
-  // DYNAMIC BACK BUTTON FIX
-  const isHistory = location.pathname.includes("/order-history");
-  const getBackPath = () => {
-    if (isHistory) return "/order-history";
-    if (!order) return "/live-orders/shops"; // fallback
-    return order.isRestaurant ? "/live-orders/restaurants" : "/live-orders/shops";
-  };
-  const backPath = getBackPath();
-  const backLabel = isHistory ? "Back to Order History" : (order?.isRestaurant ? "Back to Restaurant Orders" : "Back to Shop & Equipment");
-
-  useEffect(() => {
-    if (!user?.displayName && user?.email) {
-      const fetchRealName = async () => {
-        try {
-          const snap = await getDocs(collection(db, "admins"));
-          snap.forEach(doc => {
-            if (doc.data().email?.toLowerCase() === user.email?.toLowerCase()) {
-              setAdminName(doc.data().employeeName || user.email);
-            }
-          });
-        } catch  {
-          setAdminName(user.email || "Admin");
-        }
-      };
-      fetchRealName();
-    }
-  }, [user]);
-
+  const adminName = adminData?.employeeName || user?.displayName || user?.email || "Admin";
   const currentAdminId = user?.uid || "Unknown ID";
+
+  const isHistory = location.pathname.includes("/order-history");
+  const backPath = isHistory ? "/order-history" : "/live-orders/shops";
+  const backLabel = isHistory ? "Back to Order History" : "Back to Shop & Equipment";
 
   useEffect(() => {
     async function loadData() {
-      if (!orderNo) return;
+      if (!orderNo || authLoading) return;
       const firebaseOrder = await getOrderByOrderNo(orderNo);
       if (firebaseOrder) {
+        // Resolve territory from order or matching shop record
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const raw = firebaseOrder as any;
+        let stateId = raw.stateId || "";
+        let districtId = raw.districtId || "";
+        let zoneId = raw.zoneId || "";
+        let zoneName = raw.zoneName || "";
+
+        if (!stateId && !districtId && !zoneId) {
+          try {
+            const shopsSnap = await getDocs(collection(db, "shops"));
+            const buyerUid = String(raw.uid || raw.userId || raw.firebaseUid || raw.shopId || "");
+            const shopNameLower = String(firebaseOrder.shopName || "").trim().toLowerCase();
+
+            shopsSnap.forEach((docSnap) => {
+              const s = docSnap.data();
+              const matchesId = buyerUid && (docSnap.id === buyerUid || String(s.userId) === buyerUid);
+              const matchesName = shopNameLower && String(s.shopName || "").trim().toLowerCase() === shopNameLower;
+              if (matchesId || matchesName) {
+                stateId = s.stateId || stateId;
+                districtId = s.districtId || districtId;
+                zoneId = s.zoneId || zoneId;
+                zoneName = s.zoneName || zoneName;
+              }
+            });
+          } catch (err) {
+            console.error("Failed to resolve shop territory:", err);
+          }
+        }
+
+        if (adminData && !isRecordInAdminScope({ stateId, districtId, zoneId }, adminData)) {
+          setOutOfScope(true);
+          setLoading(false);
+          return;
+        }
+
+        setResolvedZoneName(zoneName);
         setOrder(firebaseOrder);
+
         const paymentStr = String(firebaseOrder.payment_method || "").toLowerCase();
         const isCredit = paymentStr.includes("pay later") || paymentStr.includes("credit");
         if (isCredit && firebaseOrder.userId) {
@@ -106,7 +122,7 @@ export default function OrderDetails() {
       setLoading(false);
     }
     loadData();
-  }, [orderNo]);
+  }, [orderNo, adminData, authLoading]);
 
   const handleConfirmOrder = () => {
     if (!order) return;
@@ -166,7 +182,28 @@ export default function OrderDetails() {
     });
   };
 
-  if (loading) return <div className="p-12 text-center text-sm font-black tracking-widest uppercase text-slate-400">Loading order data...</div>;
+  if (loading || authLoading) return <div className="p-12 text-center text-sm font-black tracking-widest uppercase text-slate-400">Loading order data...</div>;
+
+  if (outOfScope) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center p-8 text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 mb-4">
+          <ShieldAlert size={28} />
+        </div>
+        <h2 className="text-xl font-black text-slate-900">Outside Your Territory Scope</h2>
+        <p className="mt-1.5 max-w-md text-sm font-medium text-slate-500">
+          You do not have permission to view or manage orders outside your assigned territory.
+        </p>
+        <button
+          onClick={() => navigate(backPath)}
+          className="mt-6 flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-orange-600 transition-all"
+        >
+          <ArrowLeft size={16} /> {backLabel}
+        </button>
+      </div>
+    );
+  }
+
   if (!order) return <div className="p-12 text-center text-sm font-black tracking-widest uppercase text-rose-500">Order not found.</div>;
 
   const isAssigned = ["ASSIGNED", "OUT_FOR_DELIVERY", "DELIVERED"].includes(order.status || "") || !!order.deliveryPartnerName;
@@ -185,9 +222,14 @@ export default function OrderDetails() {
             {backLabel}
           </button>
           
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-3xl sm:text-[36px] font-black text-slate-900 tracking-tighter">{order.orderNo}</h1>
             <OrderStatusBadge status={order.status} />
+            {resolvedZoneName && (
+              <span className="rounded-lg bg-orange-50 border border-orange-200 px-2.5 py-1 text-[11px] font-black uppercase tracking-wider text-orange-700">
+                {resolvedZoneName}
+              </span>
+            )}
           </div>
         </div>
 
@@ -232,6 +274,7 @@ export default function OrderDetails() {
                   <DataField label="Owner" value={order.ownerName} />
                   <DataField label="Phone" value={order.ownerPhone || "-"} />
                   <DataField label="Customer ID" value={order.userId || order.firebaseUid || "-"} />
+                  {resolvedZoneName && <DataField label="Zone" value={resolvedZoneName} />}
                   <div className="col-span-2">
                     <DataField label={order.isRestaurant ? "Delivery Address" : "Address"} value={order.deliveryAddress || order.shopAddress} />
                   </div>
@@ -264,7 +307,6 @@ export default function OrderDetails() {
               </div>
             </div>
 
-            {/* CONDITIONAL RENDER: Restaurant Menu vs Equipment vs Poultry */}
             {order.isRestaurant ? (
               <div className="group bg-white border border-slate-200/80 rounded-[24px] shadow-sm p-5 sm:p-6 transition-all duration-300 hover:shadow-md hover:border-slate-300/60">
                 <div className="flex items-center justify-between mb-6">
@@ -293,7 +335,6 @@ export default function OrderDetails() {
                   ))}
                 </div>
                 
-                {/* Advanced Financials for Restaurant */}
                 {(order.subtotal || order.gstAmount) && (
                   <div className="mt-6 border-t border-slate-100 pt-5 flex flex-col gap-2 text-right">
                     {order.subtotal && <div className="flex justify-end gap-6 text-[13px] font-bold text-slate-500"><span>Subtotal:</span> <span className="text-slate-900 min-w-[80px]">₹{order.subtotal.toLocaleString("en-IN")}</span></div>}
