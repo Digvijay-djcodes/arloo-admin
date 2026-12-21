@@ -20,12 +20,17 @@ import {
 
 import app, { db } from "@/lib/firebase";
 
+export type AdminRole = "SUPER_ADMIN" | "DISTRICT_ADMIN" | "ZONE_ADMIN";
+
+
 export interface AdminRecord {
   uid: string;
   employeeId: string;
   employeeName: string;
   email: string;
-  zone: string;
+  role: AdminRole;               
+  assignedDistrictId?: string;   
+  assignedZoneIds?: string[];    
   isActive: boolean;
   createdAt?: number;
   createdBy?: string;
@@ -37,16 +42,22 @@ export function subscribeToAdmins(
   return onSnapshot(
     collection(db, "admins"),
     (snapshot) => {
-      const admins = snapshot.docs.map((d) => ({
-        uid: d.id,
-        employeeId: (d.data().employeeId as string) || "",
-        employeeName: (d.data().employeeName as string) || "",
-        email: (d.data().email as string) || "",
-        zone: (d.data().zone as string) || "",
-        isActive: d.data().isActive === true,
-        createdAt: (d.data().createdAt as number) || 0,
-        createdBy: (d.data().createdBy as string) || "",
-      }));
+      const admins = snapshot.docs.map((d) => {
+        const data = d.data();
+        return {
+          uid: d.id,
+          employeeId: (data.employeeId as string) || "",
+          employeeName: (data.employeeName as string) || "",
+          email: (data.email as string) || "",
+          // Read the new fields safely from the database
+          role: (data.role as AdminRole) || "ZONE_ADMIN", // Fallback to lowest privilege
+          assignedDistrictId: data.assignedDistrictId || "",
+          assignedZoneIds: data.assignedZoneIds || [],
+          isActive: data.isActive === true,
+          createdAt: (data.createdAt as number) || 0,
+          createdBy: (data.createdBy as string) || "",
+        };
+      });
       callback(admins);
     },
     (error) => console.error("Admins listener error", error)

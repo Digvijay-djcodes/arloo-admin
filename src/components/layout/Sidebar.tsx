@@ -1,60 +1,99 @@
 import { useState, useEffect, useRef } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { navigation } from "@/constants/navigation";
-import { Settings, LogOut, X } from "lucide-react"; 
+import { 
+  Settings, LogOut, X, LayoutDashboard, MapPin, 
+  Users, History, Map, IndianRupee, Activity, Utensils, Store,
+  CreditCard, Banknote
+} from "lucide-react"; 
 import { toast } from "sonner";
 import { subscribeToOrders } from "@/services/orders.service";
+import { useAuth } from "@/context/AuthContext"; 
+import type { AdminRole } from "@/services/admins.service"; 
 
-// Import your custom logo
 import arloLogo from "@/assets/arlo_icon.png";
+
+type NavItem = {
+  label: string;
+  path: string;
+  icon: React.ElementType;
+  allowedRoles: AdminRole[];
+};
+
+// THE PERFECTED ROLE-BASED NAVIGATION BLUEPRINT
+const navigationConfig: NavItem[] = [
+  // --- SUPER ADMIN ---
+  { label: "Super Dashboard", path: "/super-dashboard", icon: LayoutDashboard, allowedRoles: ["SUPER_ADMIN"] },
+  { label: "Zone Management", path: "/zones", icon: MapPin, allowedRoles: ["SUPER_ADMIN"] },
+  { label: "Admin Management", path: "/admins", icon: Users, allowedRoles: ["SUPER_ADMIN"] },
+  { label: "Global History", path: "/order-history", icon: History, allowedRoles: ["SUPER_ADMIN"] },
+  { label: "Today's Trans.", path: "/today-transactions", icon: Banknote, allowedRoles: ["SUPER_ADMIN"] },
+  { label: "Payment History", path: "/payment-history", icon: CreditCard, allowedRoles: ["SUPER_ADMIN"] },
+
+  // --- DISTRICT ADMIN ---
+  { label: "District Dashboard", path: "/district-dashboard", icon: Map, allowedRoles: ["DISTRICT_ADMIN"] },
+  { label: "Daily Rates", path: "/rates", icon: IndianRupee, allowedRoles: ["DISTRICT_ADMIN"] },
+
+  // --- ZONE ADMIN ---
+  { label: "Zone Dashboard", path: "/zone-dashboard", icon: Activity, allowedRoles: ["ZONE_ADMIN"] },
+  { label: "Restaurant Orders", path: "/live-orders/restaurants", icon: Utensils, allowedRoles: ["ZONE_ADMIN"] },
+  { label: "Shop & Equip Orders", path: "/live-orders/shops", icon: Store, allowedRoles: ["ZONE_ADMIN"] },
+  { label: "Order History", path: "/order-history", icon: History, allowedRoles: ["ZONE_ADMIN"] },
+  { label: "Delivery Partners", path: "/delivery-partners", icon: Users, allowedRoles: ["ZONE_ADMIN"] },
+];
 
 export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
+  
+  const { adminData, loading } = useAuth();
+  
   const [unseenCount, setUnseenCount] = useState(0);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const prevOrdersRef = useRef<any[]>([]);
   const initialLoadRef = useRef(true);
 
-  // 1. Clear badge when the Admin actually visits the Live Orders page
+  // Clear badge when visiting either live-orders page
   useEffect(() => {
-    if (location.pathname === "/live-orders") {
+    if (location.pathname.includes("/live-orders")) {
       localStorage.setItem("lastViewedLiveOrders", Date.now().toString());
       setUnseenCount(0); 
     }
   }, [location.pathname]);
 
-  // 2. Real-Time Order Listener
+  // OPTIMIZED REAL-TIME LISTENER (Only for Zone Admins)
   useEffect(() => {
+    if (adminData?.role !== "ZONE_ADMIN") return;
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const unsubscribe = subscribeToOrders((firebaseOrders: any) => {
       const orders = firebaseOrders || [];
       const lastViewed = parseInt(localStorage.getItem("lastViewedLiveOrders") || "0", 10);
 
-      // Filter: Only count "PLACED" orders that are newer than our last viewed timestamp
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const newPlacedOrders = orders.filter((o: any) => 
         o.status === "PLACED" && (o.createdAt || 0) > lastViewed
       );
 
-      // Update sidebar badge count
-      if (location.pathname !== "/live-orders") {
+      if (!location.pathname.includes("/live-orders")) {
         setUnseenCount(newPlacedOrders.length);
       } else {
         localStorage.setItem("lastViewedLiveOrders", Date.now().toString());
         setUnseenCount(0);
       }
 
-      // 3. Trigger Popup Alert for BRAND NEW orders coming in live
       if (!initialLoadRef.current) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const prevIds = new Set(prevOrdersRef.current.map((o: any) => o.id));
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const brandNewOrders = orders.filter((o: any) => !prevIds.has(o.id) && o.status === "PLACED");
 
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         brandNewOrders.forEach((newOrder: any) => {
-          // Show the Sonner Toast Popup
           toast.success(`🚨 New Order: ${newOrder.orderNo}`, {
             description: `${newOrder.shopName} just placed a new order!`,
             duration: 8000,
           });
           
-          // Play a notification "Ding" sound
           try {
              const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3'); 
              audio.play();
@@ -69,16 +108,24 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
     });
 
     return () => unsubscribe();
-  }, [location.pathname]);
+  }, [location.pathname, adminData?.role]);
 
   const handleLogout = () => {
     sessionStorage.clear();
     navigate("/login");
   };
 
+  const visibleLinks = navigationConfig.filter((item) => {
+    if (!adminData?.role) return false;
+    return item.allowedRoles.includes(adminData.role);
+  });
+
+  if (loading) {
+    return <aside className="hidden md:flex h-screen w-[260px] border-r border-slate-200 bg-slate-50 animate-pulse" />;
+  }
+
   return (
     <>
-      {/* Mobile Backdrop */}
       {isOpen && (
         <div 
           className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm md:hidden transition-all duration-300"
@@ -107,19 +154,25 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-4 py-6 stylish-scrollbar">
-          <p className="mb-3 px-3 text-[10px] font-black uppercase tracking-widest text-slate-400">
-            Main Menu
-          </p>
-          {navigation.map((item) => {
+          <div className="mb-4 px-3">
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+              Main Menu
+            </p>
+            <p className="text-[11px] font-bold text-orange-500 uppercase mt-0.5 tracking-wider">
+              {adminData?.role?.replace("_", " ")}
+            </p>
+          </div>
+          
+          {visibleLinks.map((item) => {
             const Icon = item.icon;
-            const isLiveOrders = item.label === "Live Orders";
+            // Show badge on both order tabs
+            const isLiveOrders = item.path.includes("/live-orders");
 
             return (
               <NavLink
                 key={item.path}
                 to={item.path}
                 onClick={onClose}
-                // ANIMATION INJECTION: Scale pop, hover glide, ring border
                 className={({ isActive }) =>
                   `group relative flex items-center gap-3 rounded-xl px-3 py-3 text-[14px] font-bold transition-all duration-300 ease-out active:scale-[0.97] overflow-hidden ${
                     isActive
@@ -130,14 +183,12 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
               >
                 {({ isActive }) => (
                   <>
-                    {/* Active Pill Indicator */}
                     <div 
                       className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 h-1/2 bg-orange-500 rounded-r-full transition-all duration-300 ${
                         isActive ? "opacity-100 translate-x-0" : "opacity-0 -translate-x-full"
                       }`}
                     />
                     
-                    {/* Icon Scale & Color Transition */}
                     <Icon 
                       size={20} 
                       strokeWidth={isActive ? 2.5 : 2} 
@@ -145,7 +196,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                         isActive ? "text-orange-500 scale-110 ml-1" : "text-slate-400 group-hover:text-orange-500 group-hover:scale-110"
                       }`} 
                     />
-                    <span className="relative z-10">{item.label}</span>
+                    <span className="relative z-10 truncate pr-2">{item.label}</span>
                     
                     {isLiveOrders && unseenCount > 0 && (
                       <span className="relative z-10 ml-auto flex h-[22px] min-w-[22px] items-center justify-center rounded-lg bg-rose-500 px-1.5 text-[11px] font-black text-white shadow-sm animate-pulse">
@@ -160,7 +211,6 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
         </nav>
 
         <div className="space-y-1 border-t border-slate-100 px-4 py-5 bg-slate-50/50">
-          
           <NavLink
             to="/settings"
             onClick={onClose}
