@@ -2,10 +2,18 @@ import { useState } from "react";
 import { UserPlus } from "lucide-react";
 import { Btn, Empty, Field, inputClass, Modal, Note, Pill, SearchBox, Select } from "@/components/common/ui";
 import PartnerForm from "@/components/orders/PartnerForm";
-import { useLive, type LiveOrder } from "@/context/DataContext";
+import { useLive, type GeoPoint, type LiveOrder } from "@/context/DataContext";
 import { vehicleReady } from "@/lib/fleet";
+import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import type { DeliveryPartner } from "@/services/delivery.service";
+
+/** Straight-line distance in km. */
+function km(a: GeoPoint, b: GeoPoint): number {
+  const r = (d: number) => (d * Math.PI) / 180, R = 6371;
+  const x = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
 
 /** Asks "are you sure", with a reason when one is needed. */
 export function ConfirmDialog({ title, text, reasons, confirm, danger, onConfirm, onClose }: {
@@ -43,15 +51,21 @@ export function ConfirmDialog({ title, text, reasons, confirm, danger, onConfirm
   );
 }
 
-/** Partners of the order's zone first, then those of its district. */
+/**
+ * Partners of the order's zone first, then the nearest ones: the distance from the shop to the zones the owner's
+ * vehicles work in (the middle of a zone comes from the GPS of its shops). Partners anywhere in the order's state are
+ * offered, also outside the admin's own area. Partners on the driver app show only when a driver is on duty.
+ */
 export function AssignDialog({ order, onAssign, onClose }: {
   order: LiveOrder; onAssign: (partner: DeliveryPartner) => Promise<unknown>; onClose: () => void;
 }) {
-  const { partners, orders, directory, vehicles, drivers } = useLive();
+  const { pool, orders, directory, shopPoint, zoneCenter, scope } = useLive();
+  const { partners, vehicles, drivers } = pool;
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState("");
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [offDuty, setOffDuty] = useState(false);
 
   const load = new Map<string, number>();
   for (const o of orders) {
@@ -59,17 +73,37 @@ export function AssignDialog({ order, onAssign, onClose }: {
       load.set(o.deliveryPartnerId, (load.get(o.deliveryPartnerId) || 0) + 1);
     }
   }
-  const { zoneId, districtId } = order.territory;
+  const { zoneId, districtId, stateId } = order.territory;
+  const from = shopPoint.get(order.uid) || (zoneId ? zoneCenter.get(zoneId) : undefined);
   const fleetOf = (p: DeliveryPartner) => vehicles.filter((v) => v.ownerId === p.id && v.status === "VERIFIED");
   /** Vehicles of this owner that work in the order's zone; an own zone of a vehicle goes before the owner's. */
   const here = (p: DeliveryPartner) => fleetOf(p).filter((v) => (v.zoneId || p.zoneId) === zoneId);
   const usesApp = (p: DeliveryPartner) => drivers.some((d) => d.id === p.id);
   const notReady = (p: DeliveryPartner) => usesApp(p) && !fleetOf(p).some((v) => vehicleReady(v, drivers));
-  const distance = (p: DeliveryPartner) => (zoneId && (p.zoneId === zoneId || here(p).length > 0) ? 0 : p.districtId === districtId ? 1 : 2);
+  /** A driver of this owner with a ready vehicle who is on duty in the app. Partners without the app: always. */
+  const onDuty = (p: DeliveryPartner) => !usesApp(p) || fleetOf(p).some((v) => vehicleReady(v, drivers) && drivers.find((d) => d.id === v.driverId)?.available);
+  const zonesOf = (p: DeliveryPartner) => [...new Set([p.zoneId, ...fleetOf(p).map((v) => v.zoneId)].filter(Boolean))];
+  /** The nearest of the owner's zones, as km from the shop; null when no zone of theirs has a known place. */
+  const near = (p: DeliveryPartner): { km: number; zone: string } | null => {
+    if (!from) return null;
+    let best: { km: number; zone: string } | null = null;
+    for (const id of zonesOf(p)) {
+      const c = zoneCenter.get(id);
+      if (c) { const d = km(from, c); if (!best || d < best.km) best = { km: d, zone: id }; }
+    }
+    return best;
+  };
+  const sameZone = (p: DeliveryPartner) => Boolean(zoneId) && (p.zoneId === zoneId || here(p).length > 0);
+  /** 0 same zone, 1 known distance, 2 same district without a known place, 3 farther. */
+  const rank = (p: DeliveryPartner) => (sameZone(p) ? 0 : near(p) ? 1 : p.districtId === districtId ? 2 : 3);
   const q = search.trim().toLowerCase();
-  const list = partners
-    .filter((p) => p.active && p.id !== order.deliveryPartnerId && (!q || `${p.name} ${p.phone} ${p.vehicleNumber} ${fleetOf(p).map((v) => v.vehicleNo).join(" ")}`.toLowerCase().includes(q)))
-    .sort((a, b) => distance(a) - distance(b) || Number(notReady(a)) - Number(notReady(b)) || (load.get(a.id) || 0) - (load.get(b.id) || 0) || a.name.localeCompare(b.name));
+  const matching = partners.filter((p) => p.active && p.id !== order.deliveryPartnerId
+    && (!stateId || !p.stateId || p.stateId === stateId)
+    && (!q || `${p.name} ${p.phone} ${p.vehicleNumber} ${fleetOf(p).map((v) => v.vehicleNo).join(" ")}`.toLowerCase().includes(q)));
+  const hidden = matching.filter((p) => !onDuty(p)).length;
+  const list = matching.filter((p) => offDuty || onDuty(p))
+    .sort((a, b) => rank(a) - rank(b) || (near(a)?.km ?? 0) - (near(b)?.km ?? 0) || Number(notReady(a)) - Number(notReady(b))
+      || (load.get(a.id) || 0) - (load.get(b.id) || 0) || a.name.localeCompare(b.name));
   const partner = list.find((p) => p.id === chosen);
 
   if (adding) return <PartnerForm defaultTerritory={order.territory} onClose={() => setAdding(false)} onSaved={setChosen} />;
@@ -78,12 +112,18 @@ export function AssignDialog({ order, onAssign, onClose }: {
       title={order.deliveryPartnerId ? "Change Driver" : "Assign Driver"} onClose={onClose} busy={busy}
       subtitle={`${order.orderNo} · ${order.shopName}`}
       footer={<>
-        <Btn icon={UserPlus} onClick={() => setAdding(true)} disabled={busy} className="mr-auto">New partner</Btn>
+        {can(scope?.role, "managePartners") && <Btn icon={UserPlus} onClick={() => setAdding(true)} disabled={busy} className="mr-auto">New partner</Btn>}
         <Btn variant="primary" busy={busy} disabled={!partner} onClick={async () => { setBusy(true); await onAssign(partner!); onClose(); }}>Assign</Btn>
       </>}
     >
-      {!zoneId && <Note>This order has no zone yet, so partners of the whole district are shown.</Note>}
+      {!zoneId && <Note>This order has no zone yet. The nearest partners come first.</Note>}
+      {!from && <Note>The shop has no GPS location yet, so the distance is not known: same zone first, then the district.</Note>}
       <SearchBox value={search} onChange={setSearch} placeholder="Search name, phone or vehicle" />
+      {(hidden > 0 || offDuty) && (
+        <button type="button" onClick={() => setOffDuty(!offDuty)} className="text-xs font-bold text-orange-600 hover:underline">
+          {offDuty ? "Hide partners who are off duty" : `Show ${hidden} partner${hidden > 1 ? "s" : ""} who ${hidden > 1 ? "are" : "is"} off duty`}
+        </button>
+      )}
       {list.length === 0 ? <Empty title="No partner available" hint="Add a new partner, or mark one as available." /> : (
         <ul className="stylish-scrollbar max-h-72 space-y-2 overflow-y-auto pr-1">
           {list.map((p) => (
@@ -105,8 +145,10 @@ export function AssignDialog({ order, onAssign, onClose }: {
                   ))}
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
-                  {distance(p) === 0 && <Pill tone="green">Same zone</Pill>}
-                  {distance(p) === 2 && <Pill tone="amber">Other district</Pill>}
+                  {rank(p) === 0 && <Pill tone="green">Same zone</Pill>}
+                  {rank(p) === 1 && <Pill tone={p.districtId === districtId ? "blue" : "amber"}>{near(p)!.km < 1 ? "< 1" : Math.round(near(p)!.km)} km · {directory.zone.get(near(p)!.zone)?.name}</Pill>}
+                  {rank(p) === 3 && <Pill tone="amber">Other district</Pill>}
+                  {!onDuty(p) && <Pill tone="rose">Off duty</Pill>}
                   {notReady(p) && <Pill tone="rose">No vehicle ready</Pill>}
                   {load.has(p.id) && <Pill tone="blue">{load.get(p.id)} open order{load.get(p.id)! > 1 ? "s" : ""}</Pill>}
                 </span>

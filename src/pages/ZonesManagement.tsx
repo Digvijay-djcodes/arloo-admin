@@ -24,6 +24,7 @@ export default function ZonesManagement() {
   const [tab, setTab] = useState("ZONES");
   const [search, setSearch] = useState("");
   const [district, setDistrict] = useState(ALL);
+  const [placeState, setPlaceState] = useState(ALL);
   const [editing, setEditing] = useState<ZoneItem | "new" | null>(null);
   const [deleting, setDeleting] = useState<ZoneItem | null>(null);
   const [admins, setAdmins] = useState<AdminRecord[] | null>(null);
@@ -39,7 +40,10 @@ export default function ZonesManagement() {
 
   const noZone = shops.filter((s) => !s.territory.zoneId).length;
   const q = search.trim().toLowerCase();
-  const rows = zones.filter((z) => (district === ALL || z.districtId === district) && (!q || `${z.name} ${z.districtName} ${z.pincodes.join(" ")}`.toLowerCase().includes(q)));
+  // More than one state only for those above a state (the Super Admin)
+  const myStates = directory.states.filter((s) => districts.some((d) => d.stateId === s.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const stateDistricts = placeState === ALL ? districts : districts.filter((d) => d.stateId === placeState);
+  const rows = zones.filter((z) => (placeState === ALL || z.stateId === placeState) && (district === ALL || z.districtId === district) && (!q || `${z.name} ${z.districtName} ${z.pincodes.join(" ")}`.toLowerCase().includes(q)));
   // The state with most shops comes first
   const busiest = [...directory.states].filter((s) => s.isActive).sort((a, b) => shops.filter((s) => s.territory.stateId === b.id).length - shops.filter((s) => s.territory.stateId === a.id).length)[0];
   const chosenState = stateId || busiest?.id || "";
@@ -69,9 +73,10 @@ export default function ZonesManagement() {
           <StatCard label="Shops without zone" value={noZone} hint={noZone ? "click to see them" : "all shops have a zone"} icon={Store} tone={noZone ? "amber" : "green"} onClick={noZone ? () => navigate("/shops?zone=NONE") : undefined} />
           <StatCard label="Zones without admin" value={admins ? zones.filter((z) => !use.get(z.id)!.admins.some((a) => a.isActive)).length : "-"} hint="the admin above handles them" icon={Users} tone="blue" />
         </div>
-        <Filters active={Boolean(q) || district !== ALL} onClear={() => { setSearch(""); setDistrict(ALL); }}>
+        <Filters active={Boolean(q) || district !== ALL || placeState !== ALL} onClear={() => { setSearch(""); setDistrict(ALL); setPlaceState(ALL); }}>
           <SearchBox value={search} onChange={setSearch} placeholder="Search zone or pincode" />
-          {districts.length > 1 && <Select label="District" value={district} onChange={setDistrict} className="sm:w-56" options={[{ label: "All districts", value: ALL }, ...districts.map((d) => ({ label: d.name, value: d.id }))]} />}
+          {myStates.length > 1 && <Select label="State" value={placeState} onChange={(v) => { setPlaceState(v); setDistrict(ALL); }} className="sm:w-56" options={[{ label: "All states", value: ALL }, ...myStates.map((s) => ({ label: s.name, value: s.id }))]} />}
+          {stateDistricts.length > 1 && <Select label="District" value={district} onChange={setDistrict} className="sm:w-56" options={[{ label: "All districts", value: ALL }, ...stateDistricts.map((d) => ({ label: d.name, value: d.id }))]} />}
         </Filters>
         <Panel title="Zones" count={rows.length}>
           <DataTable columns={columns} rows={rows} rowKey={(z) => z.id} empty="No zones yet" emptyHint="Make the first one with New zone." resetKey={`${q}|${district}`} />

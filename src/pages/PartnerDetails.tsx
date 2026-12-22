@@ -20,14 +20,14 @@ import {
 import { territoryLabel } from "@/services/territory.service";
 
 function LoginPanel({ id, name }: { id: string; name: string }) {
-  const { actor, partners } = useLive();
+  const { actor, partners, scope } = useLive();
   const [login, setLogin] = useState<DriverLogin | null | undefined>(undefined);
   const [show, setShow] = useState(false);
   const [asking, setAsking] = useState(false);
   useEffect(() => subscribeToLogin(id, setLogin, () => setLogin(null)), [id]);
 
   return (
-    <Panel title="Driver app login" actions={login && <Btn size="sm" icon={KeyRound} busy={login.resetting} onClick={() => setAsking(true)}>New password</Btn>}>
+    <Panel title="Driver app login" actions={login && can(scope?.role, "managePartners") && <Btn size="sm" icon={KeyRound} busy={login.resetting} onClick={() => setAsking(true)}>New password</Btn>}>
       <div className="p-5 text-sm font-medium text-slate-600">
         {login === undefined ? "Loading..." : !login ? "No login yet. The server makes one a little after the partner is added." : (
           <dl className="grid grid-cols-2 gap-4">
@@ -103,7 +103,7 @@ export default function PartnerDetails() {
       <Page title={partner.name} subtitle={territoryLabel(directory, partner) || "No area"} actions={<>
         {partner.phone && <a href={`tel:${partner.phone}`} className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 hover:border-orange-300 hover:text-orange-600"><Phone className="h-4 w-4" />{partner.phone}</a>}
         {manages && me && me.status !== "NEW" && <Link to={`/driver-kyc?search=${encodeURIComponent(partner.phone || partner.name)}`} className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 hover:border-orange-300 hover:text-orange-600"><ClipboardCheck className="h-4 w-4" />KYC</Link>}
-        <Btn variant="primary" icon={Pencil} onClick={() => setEditing(true)}>Edit</Btn>
+        {can(scope?.role, "managePartners") && <Btn variant="primary" icon={Pencil} onClick={() => setEditing(true)}>Edit</Btn>}
       </>}>
         <div className="flex flex-wrap gap-2">
           {partner.active ? <Pill tone="green">On duty</Pill> : <Pill>Off duty</Pill>}

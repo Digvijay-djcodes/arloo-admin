@@ -20,6 +20,8 @@ export const PERMISSIONS = {
   /** Move a pincode from one district to another, which changes the shop's rate. */
   movePincodeAcrossDistricts: STATE_AND_UP,
   reviewKyc: DISTRICT_AND_UP,
+  /** Add, change, switch off or reset the login of a delivery partner. A Zone Admin only gives orders a driver. */
+  managePartners: DISTRICT_AND_UP,
   manageAdmins: DISTRICT_AND_UP,
   settleRefunds: DISTRICT_AND_UP,
   viewActivity: DISTRICT_AND_UP,

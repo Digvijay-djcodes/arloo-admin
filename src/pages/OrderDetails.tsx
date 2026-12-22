@@ -176,8 +176,12 @@ function Details({ order }: { order: LiveOrder }) {
           ) : order.deliveryPartnerId && (
             <Panel title="Delivery">
               <Facts>
-                <Fact label="Driver">{order.deliveryPartnerName}</Fact>
+                <Fact label={order.driverName ? "Vehicle owner" : "Driver"}>{order.deliveryPartnerName}</Fact>
                 <Fact label="Phone">{order.deliveryPartnerPhone && <a href={`tel:${order.deliveryPartnerPhone}`} className="text-orange-600 hover:underline">{order.deliveryPartnerPhone}</a>}</Fact>
+                {order.driverName && <>
+                  <Fact label="Driver">{order.driverName}{order.vehicleNo && ` · ${order.vehicleNo}`}</Fact>
+                  <Fact label="Driver phone">{order.driverPhone && <a href={`tel:${order.driverPhone}`} className="text-orange-600 hover:underline">{order.driverPhone}</a>}</Fact>
+                </>}
                 <Fact label="Assigned">{dateTime(order.assignedAt)}{order.assignedByName && ` by ${order.assignedByName}`}</Fact>
               </Facts>
             </Panel>

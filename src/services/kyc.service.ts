@@ -21,6 +21,12 @@ export interface KycRecord {
   verifiedBy?: string;
 }
 
+/** Which papers a reject reason asks for again; the shop app marks them "Upload again". */
+const REDO: Record<string, string[]> = {
+  "Photo is not clear": ["aadhaar", "pan"], "PAN is not right": ["pan"], "Aadhaar is not right": ["aadhaar"],
+  "Licence is missing or expired": ["food"],
+};
+
 /** The server tells the shop about the result by itself (notifyOnKycReviewed). */
 export async function reviewKyc(record: KycRecord, approve: boolean, reason: string, actor: Actor) {
   await runTransaction(db, async (txn) => {
@@ -29,7 +35,7 @@ export async function reviewKyc(record: KycRecord, approve: boolean, reason: str
     if (snap.get("status") !== "PENDING_REVIEW") throw new Error("Someone else has already reviewed this KYC.");
     if (snap.get("submittedAt") !== record.submittedAt) throw new Error("The shop sent new details. Please check them again.");
     txn.update(ref, approve
-      ? { status: "VERIFIED", verifiedAt: Date.now(), verifiedBy: actor.name, reviewedByUid: actor.uid, rejectReason: deleteField() }
-      : { status: "REJECTED", rejectReason: reason, reviewedAt: Date.now(), reviewedBy: actor.name, reviewedByUid: actor.uid });
+      ? { status: "VERIFIED", verifiedAt: Date.now(), verifiedBy: actor.name, reviewedByUid: actor.uid, rejectReason: deleteField(), redo: deleteField() }
+      : { status: "REJECTED", rejectReason: reason, redo: REDO[reason] ?? [], reviewedAt: Date.now(), reviewedBy: actor.name, reviewedByUid: actor.uid });
   });
 }

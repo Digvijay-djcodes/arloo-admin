@@ -95,6 +95,10 @@ export interface Order {
   deliveryPartnerId?: string;
   deliveryPartnerName?: string;
   deliveryPartnerPhone?: string;
+  /** Written by the driver app at trip start: who drives it (the order is assigned to the owner). */
+  driverName?: string;
+  driverPhone?: string;
+  vehicleNo?: string;
   deliveryFailReason?: string;
   /** Written by the driver app when a delivery did not happen. */
   deliveryIssue?: string;
