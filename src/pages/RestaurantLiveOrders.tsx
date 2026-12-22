@@ -1,3 +1,5 @@
+/* Not in use yet: no route leads here. */
+/* eslint-disable react-hooks/set-state-in-effect, @typescript-eslint/no-explicit-any */
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Truck, CheckCircle2, Store, AlertCircle, ClipboardList, XCircle, Search, Eye, Download, ChevronDown, SlidersHorizontal, Check, X } from "lucide-react";

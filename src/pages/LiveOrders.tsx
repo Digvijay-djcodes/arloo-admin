@@ -1,3 +1,5 @@
+/* Not in use yet: no route leads here. */
+/* eslint-disable react-hooks/set-state-in-effect, @typescript-eslint/no-explicit-any */
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Package, Truck, CheckCircle2, IndianRupee, Search, Eye, Download, ChevronDown, SlidersHorizontal, Check, X } from "lucide-react";
@@ -161,7 +163,7 @@ export default function LiveOrders() {
     if (order.isRestaurant && order.items) return `${order.items.length} Menu Items`;
     if (order.isEquipment && order.items) return `${order.items.length} Equipments`;
     if (order.chicken_type) return order.chicken_type;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     if ((order as any).egg_type) return (order as any).egg_type;
     if (order.order_type === "EGG") return "Egg";
     return "-";

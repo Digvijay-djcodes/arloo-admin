@@ -1,6 +1,6 @@
 import type { Order } from "@/types/order";
 
-export const mockOrders: Order[] = [
+export const mockOrders: (Partial<Order> & { assignedPartner?: string; assignedPartnerPhone?: string })[] = [
   {
     orderNo: "ORD485372",
     status: "PLACED",

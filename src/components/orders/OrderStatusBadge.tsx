@@ -77,7 +77,7 @@ export default function OrderStatusBadge({ status }: Props) {
 
   return (
     <span
-      className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[10px] font-black uppercase tracking-widest shadow-sm transition-all duration-300 hover:scale-105 hover:shadow-md cursor-default ${config.bg} ${config.text} ${config.border}`}
+      className={`inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-bold ${config.bg} ${config.text} ${config.border}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${config.dot}`} />
       {config.label}

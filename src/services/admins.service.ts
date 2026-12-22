@@ -1,17 +1,16 @@
 import { deleteApp, getApps, initializeApp } from "firebase/app";
-import { createUserWithEmailAndPassword, deleteUser, getAuth, signOut } from "firebase/auth";
+import { createUserWithEmailAndPassword, deleteUser, getAuth, sendPasswordResetEmail, signOut } from "firebase/auth";
 import {
   collection,
   doc,
   getDocs,
-  limit,
   onSnapshot,
   query,
   setDoc,
   updateDoc,
   where,
 } from "firebase/firestore";
-import app, { db } from "@/lib/firebase";
+import app, { auth, db } from "@/lib/firebase";
 
 export type AdminRole =
   | "SUPER_ADMIN"
@@ -69,17 +68,12 @@ export function normalizeAdminRecord(uid: string, data: Record<string, any>): Ad
   };
 }
 
-export function subscribeToAdmins(callback: (admins: AdminRecord[]) => void) {
+export function subscribeToAdmins(callback: (admins: AdminRecord[]) => void, onError?: () => void) {
   return onSnapshot(
     collection(db, "admins"),
     (snapshot) => callback(snapshot.docs.map((d) => normalizeAdminRecord(d.id, d.data()))),
-    (error) => console.error("Admins listener error", error)
+    (error) => { console.error("Admins listener error", error); onError?.(); }
   );
-}
-
-export async function hasAnyAdmins(): Promise<boolean> {
-  const snapshot = await getDocs(query(collection(db, "admins"), limit(1)));
-  return !snapshot.empty;
 }
 
 export async function createAdmin(input: {
@@ -132,11 +126,11 @@ export async function createAdmin(input: {
     return cred.user.uid;
   } catch (error: unknown) {
     const code = (error as { code?: string }).code || "";
-    if (code === "auth/email-already-in-use") throw new Error("This email already has an account");
-    if (code === "auth/weak-password") throw new Error("Password too weak — use at least 6 characters");
-    if (code === "auth/invalid-email") throw new Error("Invalid email address");
+    if (code === "auth/email-already-in-use") throw new Error("This email already has an account", { cause: error });
+    if (code === "auth/weak-password") throw new Error("The password is too short. Use at least 6 characters.", { cause: error });
+    if (code === "auth/invalid-email") throw new Error("Invalid email address", { cause: error });
     if (code === "permission-denied") {
-      throw new Error("Firestore denied creating the admin record. Check your Firestore rules.");
+      throw new Error("You are not allowed to add this admin.", { cause: error });
     }
     throw error;
   } finally {
@@ -145,20 +139,32 @@ export async function createAdmin(input: {
   }
 }
 
-export async function updateAdminTerritory(
-  uid: string,
-  territory: {
-    stateId: string;
-    stateName: string;
-    districtIds: string[];
-    districtNames: string[];
-    zoneId: string;
-    zoneName: string;
-  }
-) {
-  await updateDoc(doc(db, "admins", uid), territory);
+export interface AdminPost {
+  role: AdminRole;
+  stateId: string;
+  stateName: string;
+  districtIds: string[];
+  districtNames: string[];
+  zoneId: string;
+  zoneName: string;
+}
+
+/** Role and area together: an area only makes sense for the role it was chosen for. */
+export async function updateAdminPost(uid: string, post: AdminPost) {
+  await updateDoc(doc(db, "admins", uid), {
+    ...post,
+    // Older records carry the area in these fields too
+    assignedDistrictId: post.districtIds[0] || "",
+    assignedZoneIds: post.zoneId ? [post.zoneId] : [],
+    updatedAt: Date.now(),
+  });
 }
 
 export async function setAdminActive(uid: string, active: boolean) {
   await updateDoc(doc(db, "admins", uid), { isActive: active });
+}
+
+/** Firebase emails the admin a link to choose a new password. A password can only be set for them by the server. */
+export async function sendAdminPasswordReset(email: string) {
+  await sendPasswordResetEmail(auth, email);
 }

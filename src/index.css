@@ -1,1 +1,14 @@
 @import "tailwindcss";
+
+@layer utilities {
+  .stylish-scrollbar { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+  .animate-in { animation: appear 160ms ease-out; }
+}
+
+@keyframes appear {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in { animation: none; }
+}

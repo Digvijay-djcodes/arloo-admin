@@ -29,7 +29,7 @@ export default function OrderTimeline({ status, isRestaurant = false }: Props) {
   }
 
   return (
-    <div className="overflow-x-auto stylish-scrollbar pb-2 hidden-scrollbar">
+    <div className="overflow-x-auto stylish-scrollbar py-2 hidden-scrollbar">
       <div className="flex items-center justify-between w-full min-w-[500px] px-2">
         {statuses.map((step, index) => {
           const completed = index <= currentIndex;

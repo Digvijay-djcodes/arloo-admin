@@ -22,8 +22,6 @@ export const getAppConfig = async (): Promise<AppConfig> => {
     if (docSnap.exists()) {
       return docSnap.data() as AppConfig;
     } else {
-      // Create it the first time if it doesn't exist
-      await setDoc(docRef, DEFAULT_CONFIG);
       return DEFAULT_CONFIG;
     }
   } catch (error) {

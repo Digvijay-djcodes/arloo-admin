@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getAuth, setPersistence, browserSessionPersistence } from "firebase/auth";
+import { toast } from "sonner";
 import {
   User,
   Lock,
@@ -32,30 +32,18 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = async () => {
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
     try {
-      setLoading(true);
-
-      // Enforce tab-lifecycle security before login
-      const auth = getAuth();
-      await setPersistence(auth, browserSessionPersistence);
-
-      const result = await loginWithEmployeeId(employeeId, password);
-
-      console.log("Login Success:");
-
-      sessionStorage.setItem("currentAdminId", result.user.uid);
-      sessionStorage.setItem("currentAdminName", result.admin.employeeName);
-      sessionStorage.setItem(
-        "currentAdminZone",
-        result.admin.zone || "Global Operations"
-      );
-
+      await loginWithEmployeeId(employeeId.trim(), password);
       navigate("/");
     } catch (error: unknown) {
-      console.error("Login Error:", error);
-      const message = error instanceof Error ? error.message : "Login Failed";
-      alert(message);
+      const code = (error as { code?: string }).code || "";
+      toast.error(
+        code === "auth/network-request-failed" || code === "unavailable" ? "No connection. Check the internet and try again."
+          : code === "auth/too-many-requests" ? "Too many tries. Wait a few minutes and try again."
+            : "The Employee ID or password is not right.");
     } finally {
       setLoading(false);
     }
@@ -190,7 +178,7 @@ export default function Login() {
 
       {/* Right Login Section */}
       <div className="flex-1 h-full overflow-y-auto flex items-center justify-center px-6 py-8 lg:p-8">
-        <div className="w-full max-w-md mx-auto">
+        <form onSubmit={handleLogin} className="w-full max-w-md mx-auto">
           <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-[0_20px_60px_rgba(249,115,22,0.15)] hover:shadow-[0_25px_70px_rgba(249,115,22,0.25)] transition-all duration-300">
             {/* Logo */}
             <div className="flex justify-center mb-4">
@@ -217,7 +205,7 @@ export default function Login() {
 
             {/* Employee ID */}
             <div className="mb-5">
-              <label className="block mb-2 text-sm font-medium text-slate-700">
+              <label htmlFor="employee-id" className="block mb-2 text-sm font-medium text-slate-700">
                 Employee ID
               </label>
 
@@ -228,6 +216,7 @@ export default function Login() {
                 />
 
                 <input
+                  id="employee-id" autoComplete="username"
                   type="text"
                   value={employeeId}
                   onChange={(e) => setEmployeeId(e.target.value)}
@@ -239,7 +228,7 @@ export default function Login() {
 
             {/* Password */}
             <div className="mb-6">
-              <label className="block mb-2 text-sm font-medium text-slate-700">
+              <label htmlFor="password" className="block mb-2 text-sm font-medium text-slate-700">
                 Password
               </label>
 
@@ -250,6 +239,7 @@ export default function Login() {
                 />
 
                 <input
+                  id="password" autoComplete="current-password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -270,8 +260,8 @@ export default function Login() {
 
             {/* Login Button */}
             <button
-              onClick={handleLogin}
-              disabled={loading}
+              type="submit"
+              disabled={loading || !employeeId.trim() || !password}
               className="w-full h-12 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-semibold transition-all duration-200 shadow-lg hover:shadow-xl hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100 flex items-center justify-center gap-2"
             >
               {loading ? (
@@ -296,16 +286,8 @@ export default function Login() {
               <ShieldCheck size={16} className="text-orange-500" />
               Secure login with employee credentials
             </div>
-
-            <button
-              type="button"
-              onClick={() => navigate("/setup-admin")}
-              className="mt-4 w-full text-center text-sm font-semibold text-orange-600 hover:text-orange-700"
-            >
-              Create first admin account
-            </button>
           </div>
-        </div>
+        </form>
       </div>
     </div>
   );

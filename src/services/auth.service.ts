@@ -38,29 +38,7 @@ export async function loginWithEmployeeId(
     browserSessionPersistence
   );
 
-  let userCredential;
-
-  try {
-
-    userCredential =
-      await signInWithEmailAndPassword(
-        auth,
-        admin.email,
-        password
-      );
-
-    console.log("Firebase Login Success");
-
-  } catch (error: any) {
-
-
-    console.error(
-      "Firebase Error:",
-      error
-    );
-
-    throw error;
-  }
+  const userCredential = await signInWithEmailAndPassword(auth, admin.email, password);
 
   return {
     user: userCredential.user,

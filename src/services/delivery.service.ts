@@ -1,45 +1,34 @@
-import { collection, getDocs, addDoc, query, where } from "firebase/firestore";
+import { addDoc, collection, doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import type { Territory } from "@/types/territory";
 
-export interface DeliveryPartner {
+export interface DeliveryPartner extends Territory {
   id: string;
   name: string;
   phone: string;
   active: boolean;
+  vehicleNumber?: string;
   createdAt?: number;
 }
 
-// Fetch all partners from Firebase
-export const getDeliveryPartners = async (): Promise<DeliveryPartner[]> => {
-  try {
-    const q = query(collection(db, "delivery_partners")); 
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    })) as DeliveryPartner[];
-  } catch (error) {
-    console.error("Error fetching delivery partners:", error);
-    return [];
-  }
-};
+export interface PartnerInput extends Territory {
+  name: string;
+  phone: string;
+  vehicleNumber: string;
+  zoneName: string;
+  districtName: string;
+  stateName: string;
+}
 
-// Add a new partner to Firebase
-export const addDeliveryPartner = async (name: string, phone: string): Promise<DeliveryPartner | null> => {
-  try {
-    const newPartner = {
-      name,
-      phone,
-      active: true,
-      createdAt: Date.now()
-    };
-    const docRef = await addDoc(collection(db, "delivery_partners"), newPartner);
-    return {
-      id: docRef.id,
-      ...newPartner
-    };
-  } catch (error) {
-    console.error("Error adding delivery partner:", error);
-    return null;
-  }
-};
+export const cleanPhone = (phone: string) => phone.replace(/\D/g, "").slice(-10);
+
+export async function addDeliveryPartner(input: PartnerInput): Promise<string> {
+  const ref = await addDoc(collection(db, "delivery_partners"), {
+    ...input, active: true, currentOrderId: null, currentOrderStatus: null, createdAt: Date.now(),
+  });
+  return ref.id;
+}
+
+export async function updateDeliveryPartner(id: string, changes: Partial<PartnerInput> & { active?: boolean }) {
+  await updateDoc(doc(db, "delivery_partners", id), { ...changes });
+}

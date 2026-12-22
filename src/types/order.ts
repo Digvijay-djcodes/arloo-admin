@@ -13,10 +13,20 @@ export interface OrderItem {
   name: string;
   price: number;
   quantity: number;
+
+  // Restaurant orders
+  category?: string;
+  qty?: number;
+  unit?: string;
+  pricePerKg?: number;
 }
 
 export interface Order {
   id: string;
+  /** Full path of the document. Order numbers can repeat between shops, so writes go by this. */
+  path: string;
+  /** The buyer: the document the order is stored under. */
+  uid: string;
   orderNo: string;
   status: OrderStatus;
   ownerName: string;
@@ -47,6 +57,9 @@ export interface Order {
   birds_per_cage?: number;
   total_birds?: number;
   points_gained?: number;
+  total_tray?: string;
+  price_per_tray?: string;
+  goat_count?: number;
 
   // Equipment Specific
   orderId?: string;
@@ -56,16 +69,50 @@ export interface Order {
   paymentSettled?: boolean;
   items?: OrderItem[];
 
+  // How the bill was settled
+  settledVia?: string;
+  paymentSettledAt?: number;
+  cashAmount?: number;
+  cashByDriverId?: string;
+  cashByDriverName?: string;
+
+  // Set when an order that was already paid is cancelled
+  refundStatus?: "PENDING" | "DONE";
+  refundAmount?: number;
+  refundKind?: "MONEY" | "CREDIT";
+  refundReference?: string;
+  refundedAt?: number;
+  refundedByName?: string;
+
   // Operational
   orderPlaced?: boolean;
-  assignedPartner?: string;
-  assignedPartnerPhone?: string;
   assignedBy?: string;
+  assignedByName?: string;
   assignedAt?: number;
   rejectionReason?: string;
   cancelledBy?: string;
   cancelledAt?: number;
+  deliveryPartnerId?: string;
   deliveryPartnerName?: string;
   deliveryPartnerPhone?: string;
+  deliveryFailReason?: string;
+  /** Written by the driver app when a delivery did not happen. */
+  deliveryIssue?: string;
   updatedByName?: string;
+
+  // Territory when an admin first handled the order; it does not follow later zone changes
+  stateId?: string;
+  districtId?: string;
+  zoneId?: string;
+
+  // Restaurant orders
+  isRestaurant?: boolean;
+  deliveryDate?: string;
+  deliveryAddress?: string;
+  deliveryTimeSlot?: string;
+  etaMinutes?: number;
+  totalKg?: number;
+  subtotal?: number;
+  gstAmount?: number;
+  gstPercent?: number;
 }

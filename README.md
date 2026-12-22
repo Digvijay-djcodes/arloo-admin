@@ -10,6 +10,10 @@ ARLO Admin Portal serves as the centralized administration platform for managing
 
 ---
 
+Changes that this portal needs in the shop app, driver app and server: [docs/required-changes.md](docs/required-changes.md).
+
+---
+
 ## Key Features
 
 ### Order Management
