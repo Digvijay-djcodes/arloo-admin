@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams, useLocation, Link } from "reac
 import { ArrowLeft, Phone } from "lucide-react";
 import OrderStatusBadge from "@/components/orders/OrderStatusBadge";
 import OrderTimeline from "@/components/orders/OrderTimeline";
+import DriverMap from "@/components/orders/DriverMap";
 import { AssignDialog, ConfirmDialog, InputDialog } from "@/components/orders/OrderDialogs";
 import OrderList, { PayPill } from "@/components/common/OrderList";
 import { Btn, Empty, Note, Panel, Pill, Spinner } from "@/components/common/ui";
@@ -68,7 +69,7 @@ type DialogName = "" | "confirm" | "cancel" | "assign" | "out" | "delivered" | "
 
 function Details({ order }: { order: LiveOrder }) {
   const navigate = useNavigate();
-  const { actor, directory, scope, shopByUid } = useLive();
+  const { actor, directory, scope, shopByUid, shopPoint } = useLive();
   const [dialog, setDialog] = useState<DialogName>("");
   const close = () => setDialog("");
 
@@ -173,10 +174,19 @@ function Details({ order }: { order: LiveOrder }) {
                 </>}
               </Facts>
             </Panel>
-          ) : order.deliveryPartnerId && (
+          ) : order.deliveryPartnerId && (<>
+            {order.status === "OUT_FOR_DELIVERY" && order.driverTripId && (
+              <DriverMap tripId={order.driverTripId} shopUid={order.uid} shop={shopPoint.get(order.uid)} shopName={order.shopName} />
+            )}
             <Panel title="Delivery">
               <Facts>
-                <Fact label={order.driverName ? "Vehicle owner" : "Driver"}>{order.deliveryPartnerName}</Fact>
+                <Fact label={order.driverName || order.assignedDriverName ? "Vehicle owner" : "Driver"}>{order.deliveryPartnerName}</Fact>
+                {!order.driverName && order.assignedDriverName && (
+                  <>
+                    <Fact label="Driver">{order.assignedDriverName}{order.assignedVehicleNo && ` · ${order.assignedVehicleNo}`}</Fact>
+                    <Fact label="Driver phone">{order.assignedDriverPhone && <a href={`tel:${order.assignedDriverPhone}`} className="text-orange-600 hover:underline">{order.assignedDriverPhone}</a>}</Fact>
+                  </>
+                )}
                 <Fact label="Phone">{order.deliveryPartnerPhone && <a href={`tel:${order.deliveryPartnerPhone}`} className="text-orange-600 hover:underline">{order.deliveryPartnerPhone}</a>}</Fact>
                 {order.driverName && <>
                   <Fact label="Driver">{order.driverName}{order.vehicleNo && ` · ${order.vehicleNo}`}</Fact>
@@ -185,7 +195,7 @@ function Details({ order }: { order: LiveOrder }) {
                 <Fact label="Assigned">{dateTime(order.assignedAt)}{order.assignedByName && ` by ${order.assignedByName}`}</Fact>
               </Facts>
             </Panel>
-          )}
+          </>)}
         </div>
 
         <Panel title="Bill" className="xl:sticky xl:top-[92px]">
@@ -241,7 +251,10 @@ function Details({ order }: { order: LiveOrder }) {
         text={paid ? <><b>{moneyOrPending(order.total_cost)} is already settled.</b> It goes to the refund list, because nothing is refunded automatically.</> : "This cannot be undone."}
         onConfirm={(reason) => step("CANCELLED", "Order cancelled.", reason)} />}
       {dialog === "assign" && <AssignDialog order={order} onClose={close}
-        onAssign={(p) => run(async () => { await assignDeliveryPartner(order, p, order.territory, actor); log(`Assigned to ${p.name}`); }, `Assigned to ${p.name}.`)} />}
+        onAssign={(p, d) => {
+          const who = d ? `${d.name} (${d.vehicleNo}) of ${p.name}` : p.name;
+          return run(async () => { await assignDeliveryPartner(order, p, order.territory, actor, d); log(`Assigned to ${who}`); }, `Assigned to ${who}.`);
+        }} />}
       {dialog === "bill" && <InputDialog title="Cage bill" label="Bill amount (₹)" numeric confirm="Save bill" onClose={close}
         text={`${quantity(order)}, ${order.total_birds || 0} birds, ${order.cage_range || "no weight range"}. The amount cannot be changed later.`}
         onConfirm={(v) => run(async () => { await setCageBill(order, Number(v), actor); log(`Cage bill ${money(Number(v))}`); }, "Bill saved.")} />}
