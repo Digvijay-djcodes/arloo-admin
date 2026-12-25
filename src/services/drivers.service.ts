@@ -33,6 +33,8 @@ export interface DriverPerson {
   rejectReason: string;
   papers: Papers;
   aadhaarLast4: string;
+  /** The full 12-digit number (owners and drivers who signed up after Dec 2026). */
+  aadhaarNo: string;
   licenceNo: string;
   /** "MM/YYYY" */
   licenceExpiry: string;
@@ -44,6 +46,8 @@ export interface DriverPerson {
   vehicleId: string;
   active: boolean;
   onTrip: boolean;
+  /** On duty in the driver app. */
+  available: boolean;
 }
 
 export interface Vehicle extends Territory {
@@ -67,10 +71,10 @@ function toPerson(id: string, d: DocumentData): DriverPerson {
   return {
     id, hired, ownerId: hired ? str(d.ownerId) : id, name: str(d.name), phone: str(d.phone), loginId: str(d.loginId),
     status: status(d.status), rejectReason: str(d.rejectReason), papers: d.papers || {},
-    aadhaarLast4: str(d.aadhaarLast4), licenceNo: str(d.licenceNo), licenceExpiry: str(d.licenceExpiry),
+    aadhaarLast4: str(d.aadhaarLast4), aadhaarNo: str(d.aadhaarNo), licenceNo: str(d.licenceNo), licenceExpiry: str(d.licenceExpiry),
     submittedAt: Number(d.submittedAt) || 0, drives: hired || d.drives === true,
     licenceStatus: hired || !own || own === "WITH_SIGNUP" ? "" : status(own), licenceRejectReason: str(d.licenceRejectReason),
-    vehicleId: str(d.vehicleId), active: hired ? d.active === true : true, onTrip: Boolean(d.activeTripId),
+    vehicleId: str(d.vehicleId), active: hired ? d.active === true : true, onTrip: Boolean(d.activeTripId), available: d.available === true,
   };
 }
 
@@ -106,6 +110,14 @@ const TAKEN = "Someone else has already reviewed this.";
 const CHANGED = "New papers were sent. Please check them again.";
 
 /** An owner is approved together with the zone they work in. */
+/** Which papers the reject reason asks for again. The app shows "Upload again" on them. */
+const REDO: Record<string, string[]> = {
+  "Aadhaar is not right": ["aadhaar"], "Licence is not right": ["licence"], "Licence has expired": ["licence"],
+  "RC does not match the vehicle": ["rc"], "Insurance has expired": ["insurance"], "Fitness has expired": ["fitness"],
+};
+const redoFor = (reason: string, papers: Record<string, unknown> | undefined) =>
+  reason === "Photo is not clear" ? Object.keys(papers ?? {}) : REDO[reason] ?? [];
+
 export async function reviewPerson(person: DriverPerson, approve: boolean, reason: string, actor: Actor, zone?: ZoneItem) {
   if (approve && !person.hired && !zone) throw new Error("Choose the owner's zone.");
   await runTransaction(db, async (txn) => {
@@ -115,7 +127,10 @@ export async function reviewPerson(person: DriverPerson, approve: boolean, reaso
     if (snap.get("status") !== "PENDING_REVIEW") throw new Error(TAKEN);
     if ((Number(snap.get("submittedAt")) || 0) !== person.submittedAt) throw new Error(CHANGED);
     if (owner && !owner.exists()) throw new Error("This owner is not in the delivery partners any more.");
-    txn.update(me, { status: approve ? "VERIFIED" : "REJECTED", rejectReason: approve ? deleteField() : reason, ...reviewed(actor) });
+    txn.update(me, {
+      status: approve ? "VERIFIED" : "REJECTED", rejectReason: approve ? deleteField() : reason, ...reviewed(actor),
+      redo: approve ? deleteField() : redoFor(reason, snap.get("papers")),
+    });
     if (owner && zone) {
       txn.update(partner, { ...placeOf(zone), stateName: zone.stateName, districtName: zone.districtName, zoneName: zone.name });
     }
@@ -143,6 +158,7 @@ export async function reviewVehicle(vehicle: Vehicle, approve: boolean, reason: 
     if ((Number(snap.get("submittedAt")) || 0) !== vehicle.submittedAt) throw new Error(CHANGED);
     txn.update(snap.ref, {
       status: approve ? "VERIFIED" : "REJECTED", rejectReason: approve ? deleteField() : reason, ...reviewed(actor),
+      redo: approve ? deleteField() : redoFor(reason, snap.get("papers")),
       ...(approve && zone ? placeOf(zone) : {}),
     });
   });

@@ -95,6 +95,18 @@ export interface Order {
   deliveryPartnerId?: string;
   deliveryPartnerName?: string;
   deliveryPartnerPhone?: string;
+  /** The driver app's trip that carries this order: its live place is liveLocation/{driverTripId}. */
+  driverTripId?: string;
+  /** The owner's driver and vehicle the team chose. Only this driver sees the order. Empty on older orders. */
+  assignedDriverId?: string;
+  assignedDriverName?: string;
+  assignedDriverPhone?: string;
+  assignedVehicleId?: string;
+  assignedVehicleNo?: string;
+  /** Written by the driver app at trip start: who drives it (the order is assigned to the owner). */
+  driverName?: string;
+  driverPhone?: string;
+  vehicleNo?: string;
   deliveryFailReason?: string;
   /** Written by the driver app when a delivery did not happen. */
   deliveryIssue?: string;

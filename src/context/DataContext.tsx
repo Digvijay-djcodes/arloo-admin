@@ -62,6 +62,11 @@ interface LiveData {
   /** People and vehicles of the driver app, of the partners above. */
   drivers: DriverPerson[];
   vehicles: Vehicle[];
+  /** For giving an order a driver: every partner, vehicle and driver, also outside the admin's area. */
+  pool: { partners: DeliveryPartner[]; drivers: DriverPerson[]; vehicles: Vehicle[] };
+  /** Where shops are (GPS saved by the shop app), and the middle of each zone worked out from its shops. */
+  shopPoint: Map<string, GeoPoint>;
+  zoneCenter: Map<string, GeoPoint>;
   /** Vehicle numbers that more than one owner has entered. */
   duplicateVehicles: Set<string>;
   rates: Map<string, DocumentData>;
@@ -77,6 +82,12 @@ type CollectionName = (typeof COLLECTIONS)[number];
 type Row = DocumentData & { id: string };
 
 const str = (v: unknown) => String(v ?? "").trim();
+
+export interface GeoPoint { lat: number; lng: number }
+const point = (lat: unknown, lng: unknown): GeoPoint | null => {
+  const a = Number(lat), b = Number(lng);
+  return Number.isFinite(a) && Number.isFinite(b) && a !== 0 && b !== 0 && Math.abs(a) <= 90 && Math.abs(b) <= 180 ? { lat: a, lng: b } : null;
+};
 
 export function DataProvider({ children }: { children: React.ReactNode }) {
   const { user, adminData } = useAuth();
@@ -155,28 +166,45 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const shops = useMemo(() => [...allShops.values()].filter((s) => inScope(scope, s.territory)), [allShops, scope]);
 
+  /** Every partner with its place; the admin's own list is cut from this. */
+  const allPartners = useMemo(() => (lists.delivery_partners || []).map<DeliveryPartner>((p) => {
+    const zone = directory.zone.get(str(p.zoneId));
+    const stateId = zone?.stateId || directory.stateId(p.stateId, p.stateName);
+    const territory = zone
+      ? { stateId, districtId: zone.districtId, zoneId: zone.id }
+      : { stateId, districtId: directory.districtId(p.districtId, p.districtName, stateId), zoneId: "" };
+    return {
+      id: p.id, name: str(p.name) || "-", phone: str(p.phone), active: p.active !== false,
+      vehicleNumber: str(p.vehicleNumber), createdAt: Number(p.createdAt) || 0, ...territory,
+    };
+  }), [lists.delivery_partners, directory]);
+
   const partners = useMemo(() => {
     const vehicleZones = new Map<string, string[]>();
     for (const v of allVehicles) if (v.zoneId) vehicleZones.set(v.ownerId, [...(vehicleZones.get(v.ownerId) || []), v.zoneId]);
-    return (lists.delivery_partners || []).flatMap<DeliveryPartner>((p) => {
-      const zone = directory.zone.get(str(p.zoneId));
-      const stateId = zone?.stateId || directory.stateId(p.stateId, p.stateName);
-      const territory = zone
-        ? { stateId, districtId: zone.districtId, zoneId: zone.id }
-        : { stateId, districtId: directory.districtId(p.districtId, p.districtName, stateId), zoneId: "" };
+    return allPartners.filter((p) => {
       // An owner also belongs to the zones their vehicles work in
       const nearby = (vehicleZones.get(p.id) || []).some((id) => {
         const z = directory.zone.get(id);
         return z && inScope(scope, { stateId: z.stateId, districtId: z.districtId, zoneId: z.id });
       });
-      return nearby || inScope(scope, territory)
-        ? [{
-          id: p.id, name: str(p.name) || "-", phone: str(p.phone), active: p.active !== false,
-          vehicleNumber: str(p.vehicleNumber), createdAt: Number(p.createdAt) || 0, ...territory,
-        }]
-        : [];
+      return nearby || inScope(scope, p);
     });
-  }, [lists.delivery_partners, allVehicles, directory, scope]);
+  }, [allPartners, allVehicles, directory, scope]);
+
+  const places = useMemo(() => {
+    const shopPoint = new Map<string, GeoPoint>(), sums = new Map<string, { lat: number; lng: number; n: number }>();
+    for (const s of allShops.values()) {
+      const at = point(s.info.shopLat, s.info.shopLng);
+      if (!at) continue;
+      shopPoint.set(s.uid, at);
+      if (!s.territory.zoneId) continue;
+      const sum = sums.get(s.territory.zoneId) || { lat: 0, lng: 0, n: 0 };
+      sums.set(s.territory.zoneId, { lat: sum.lat + at.lat, lng: sum.lng + at.lng, n: sum.n + 1 });
+    }
+    const zoneCenter = new Map([...sums].map(([id, s]) => [id, { lat: s.lat / s.n, lng: s.lng / s.n }]));
+    return { shopPoint, zoneCenter };
+  }, [allShops]);
 
   const fleet = useMemo(() => {
     const mine = new Set(partners.map((p) => p.id));
@@ -194,10 +222,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     actor: {
       uid: user?.uid || "", name: adminData?.employeeName || user?.email || "Admin", role: adminData?.role || "",
     },
-    scope, directory, orders, shops, partners, ...fleet,
+    scope, directory, orders, shops, partners, ...fleet, ...places,
+    pool: { partners: allPartners, drivers: allDrivers, vehicles: allVehicles },
     shopByUid: new Map(shops.map((s) => [s.uid, s])),
     rates: new Map((lists.rates || []).map((r) => [r.id, r])),
-  }), [rawOrders, lists, failed, user, adminData, scope, directory, orders, shops, partners, fleet]);
+  }), [rawOrders, lists, failed, user, adminData, scope, directory, orders, shops, partners, fleet, places, allPartners, allDrivers, allVehicles]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

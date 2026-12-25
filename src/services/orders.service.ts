@@ -144,8 +144,14 @@ export async function changeOrderStatus(
   });
 }
 
+/** The driver and vehicle of an owner on the driver app. None for partners without the app. */
+export interface AssignedDriver {
+  id: string; name: string; phone: string; vehicleId: string; vehicleNo: string;
+}
+
 export async function assignDeliveryPartner(
   order: Order, partner: { id: string; name: string; phone: string }, where: Territory, actor: Actor,
+  driver?: AssignedDriver,
 ) {
   await runTransaction(db, async (txn) => {
     const ref = doc(db, order.path);
@@ -159,6 +165,13 @@ export async function assignDeliveryPartner(
     txn.update(ref, {
       status: DISPLAY_TO_DB.ASSIGNED,
       deliveryPartnerId: partner.id, deliveryPartnerName: partner.name, deliveryPartnerPhone: partner.phone,
+      ...(driver ? {
+        assignedDriverId: driver.id, assignedDriverName: driver.name, assignedDriverPhone: driver.phone,
+        assignedVehicleId: driver.vehicleId, assignedVehicleNo: driver.vehicleNo,
+      } : {
+        assignedDriverId: deleteField(), assignedDriverName: deleteField(), assignedDriverPhone: deleteField(),
+        assignedVehicleId: deleteField(), assignedVehicleNo: deleteField(),
+      }),
       // A new driver starts afresh
       deliveryIssue: deleteField(), deliveryIssueAt: deleteField(), deliveryFailReason: deleteField(),
       assignedBy: actor.uid, assignedByName: actor.name, assignedAt: Date.now(),

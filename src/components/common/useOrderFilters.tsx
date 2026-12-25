@@ -10,28 +10,42 @@ export const NO_ZONE = "NONE";
 
 const KINDS: Record<ProductKind, string> = { CHICKEN: "Chicken", CAGE: "Cages", EGG: "Eggs", MUTTON: "Mutton", EQUIPMENT: "Equipment" };
 
-/** District and zone filter, only as far as there is something to choose. */
+/** State, district and zone filter, only as far as there is something to choose. */
 export function usePlaceFilter(start = ALL) {
-  const { scope } = useLive();
-  const districts = useMyDistricts();
+  const { scope, directory } = useLive();
+  const allDistricts = useMyDistricts();
   const zones = useMyZones();
+  const [state, setState] = useState(ALL);
   const [district, setDistrict] = useState(ALL);
   const [zone, setZone] = useState(start);
 
+  // States of the admin's area: more than one only for those above a state (the Super Admin)
+  const states = useMemo(() => {
+    const ids = new Set(allDistricts.map((d) => d.stateId));
+    return directory.states.filter((s) => ids.has(s.id)).sort((a, b) => a.name.localeCompare(b.name));
+  }, [allDistricts, directory]);
+  const districts = state === ALL ? allDistricts : allDistricts.filter((d) => d.stateId === state);
   const zoneOptions: Option[] = [
     { label: "All zones", value: ALL },
-    ...zones.filter((z) => district === ALL || z.districtId === district)
+    ...zones.filter((z) => (state === ALL || z.stateId === state) && (district === ALL || z.districtId === district))
       .map((z) => ({ label: district === ALL && districts.length > 1 ? `${z.name} · ${z.districtName}` : z.name, value: z.id })),
     { label: "No zone", value: NO_ZONE },
   ];
   return {
-    active: district !== ALL || zone !== ALL,
-    key: `${district}|${zone}`,
-    clear: () => { setDistrict(ALL); setZone(ALL); },
-    matches: (t: Territory) => (district === ALL || t.districtId === district)
+    active: state !== ALL || district !== ALL || zone !== ALL,
+    key: `${state}|${district}|${zone}`,
+    clear: () => { setState(ALL); setDistrict(ALL); setZone(ALL); },
+    matches: (t: Territory) => (state === ALL || t.stateId === state)
+      && (district === ALL || t.districtId === district)
       && (zone === ALL || (zone === NO_ZONE ? !t.zoneId : t.zoneId === zone)),
     controls: scope?.role === "ZONE_ADMIN" ? null : (
       <>
+        {states.length > 1 && (
+          <Select
+            label="State" value={state} onChange={(v) => { setState(v); setDistrict(ALL); setZone(ALL); }} className="sm:w-48"
+            options={[{ label: "All states", value: ALL }, ...states.map((s) => ({ label: s.name, value: s.id }))]}
+          />
+        )}
         {districts.length > 1 && (
           <Select
             label="District" value={district} onChange={(v) => { setDistrict(v); setZone(ALL); }} className="sm:w-48"

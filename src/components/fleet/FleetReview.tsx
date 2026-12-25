@@ -71,7 +71,7 @@ export default function FleetReview({ item }: { item: FleetCase }) {
     ["Vehicle number", vehicle.vehicleNo], ["Type", vehicle.vehicleType], ["Carries", `${vehicle.capacityKg.toLocaleString("en-IN")} kg`],
     ["Owner", `${owner.name} · ${owner.phone}`], ["Sent", dateTime(vehicle.submittedAt)],
   ] : [
-    ["Name", person!.name], ["Mobile", person!.phone || owner.phone], ["Aadhaar", person!.aadhaarLast4 && `XXXX XXXX ${person!.aadhaarLast4}`],
+    ["Name", person!.name], ["Mobile", person!.phone || owner.phone], ["Aadhaar", person!.aadhaarNo ? person!.aadhaarNo.replace(/(\d{4})(?=\d)/g, "$1 ") : person!.aadhaarLast4 && `XXXX XXXX ${person!.aadhaarLast4}`],
     ...(person!.licenceNo ? [["Licence", person!.licenceNo], ["Licence valid until", person!.licenceExpiry]] as [string, string][] : []),
     ...(person!.hired ? [["Drives for", owner.name], ["Vehicle", vehicles.find((v) => v.ownerId === owner.id && v.id === person!.vehicleId)?.vehicleNo]] as [string, string | undefined][] : [["Drives too", person!.drives ? "Yes" : "No"]] as [string, string][]),
     ["Sent", dateTime(person!.submittedAt)],

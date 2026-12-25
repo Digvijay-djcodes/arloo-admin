@@ -4,7 +4,7 @@ import { Download } from "lucide-react";
 import DataTable, { type Column } from "@/components/common/DataTable";
 import Growth from "@/components/common/Growth";
 import { Btn, Empty, Note, Page, Panel, Select, TwoLine } from "@/components/common/ui";
-import { useMyDistricts } from "@/context/DataContext";
+import { useLive, useMyDistricts } from "@/context/DataContext";
 import { dateTime, dayLabel, downloadCsv, money, parseDay } from "@/lib/format";
 import { db } from "@/lib/firebase";
 import { historyPath, oldHistoryPath, RATE_FIELDS } from "@/services/rates.service";
@@ -33,6 +33,11 @@ function joinDays(weeks: DocumentData[]): DayRate[] {
 export default function RateHistory() {
   const districts = useMyDistricts();
   const [chosen, setChosen] = useState("");
+  const { directory } = useLive();
+  const [placeState, setPlaceState] = useState("");
+  // More than one state only for those above a state (the Super Admin)
+  const myStates = directory.states.filter((s) => districts.some((d) => d.stateId === s.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const stateDistricts = placeState ? districts.filter((d) => d.stateId === placeState) : districts;
   const [data, setData] = useState<{ id: string; current?: DocumentData[]; old?: DocumentData[] }>({ id: "" });
   const [failed, setFailed] = useState("");
   const district = districts.find((d) => d.id === chosen) || (districts.length === 1 ? districts[0] : undefined);
@@ -70,7 +75,8 @@ export default function RateHistory() {
   return (
     <Page title="Rate History" subtitle="The rates of each day, with the change from the day before."
       actions={<>
-        {districts.length > 1 && <Select label="District" value={id} onChange={setChosen} placeholder="Choose a district" className="w-60" options={districts.map((d) => ({ label: d.name, value: d.id }))} />}
+        {myStates.length > 1 && <Select label="State" value={placeState} onChange={(v) => { setPlaceState(v); setChosen(""); }} placeholder="All states" className="w-52" options={myStates.map((s) => ({ label: s.name, value: s.id }))} />}
+        {districts.length > 1 && <Select label="District" value={id} onChange={setChosen} placeholder="Choose a district" className="w-60" options={stateDistricts.map((d) => ({ label: d.name, value: d.id }))} />}
         <Btn icon={Download} disabled={rows.length === 0} onClick={exportCsv}>Export CSV</Btn>
       </>}>
       {failed && failed === id && <Note tone="rose" title="The rate history could not be loaded">Reload the page to try again.</Note>}

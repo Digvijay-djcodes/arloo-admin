@@ -9,6 +9,7 @@ import CommissionDialog from "@/components/fleet/CommissionDialog";
 import PartnerForm from "@/components/orders/PartnerForm";
 import { useLive } from "@/context/DataContext";
 import { vehicleReady } from "@/lib/fleet";
+import { can } from "@/lib/permissions";
 import { groupBy } from "@/lib/stats";
 import { logActivity } from "@/services/activity.service";
 import { updateDeliveryPartner, type DeliveryPartner } from "@/services/delivery.service";
@@ -18,6 +19,7 @@ const TABS = [{ value: "ALL", label: "All" }, { value: "FREE", label: "Free" }, 
 
 export default function DeliveryPartners() {
   const { partners, orders, directory, actor, drivers, vehicles, scope } = useLive();
+  const manages = can(scope?.role, "managePartners");
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("ALL");
   const [form, setForm] = useState<DeliveryPartner | "new" | null>(null);
@@ -66,7 +68,7 @@ export default function DeliveryPartners() {
     { header: "Delivered", width: "10%", align: "right", cell: (p) => doneBy.get(p.id)?.length || 0 },
     {
       header: "Action", width: "19%", align: "right",
-      cell: (p) => (
+      cell: (p) => (!manages ? "-" :
         <span className="inline-flex gap-2" onClick={(e) => e.stopPropagation()}>
           <Btn size="sm" aria-label={`Edit ${p.name}`} icon={Pencil} onClick={() => setForm(p)} />
           <Btn size="sm" icon={Power} busy={busy === p.id} disabled={p.active && jobs(p).length > 0} title={p.active && jobs(p).length > 0 ? "Has an open order" : undefined} onClick={() => toggle(p)}>{p.active ? "Off duty" : "On duty"}</Btn>
@@ -79,7 +81,7 @@ export default function DeliveryPartners() {
     <Page title="Delivery Partners" subtitle="Who is free, who is delivering, and where they work."
       actions={<>
         {scope?.role === "SUPER_ADMIN" && <Btn icon={IndianRupee} onClick={() => setCommission(true)}>Commission</Btn>}
-        <Btn variant="primary" icon={UserPlus} onClick={() => setForm("new")}>Add partner</Btn>
+        {manages && <Btn variant="primary" icon={UserPlus} onClick={() => setForm("new")}>Add partner</Btn>}
       </>}>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Partners" value={count("ALL")} hint="in your area" icon={Users} tone="blue" />
