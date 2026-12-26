@@ -111,35 +111,33 @@ function RateDialog({ district, rate, dayText, onClose }: { district: DistrictIt
   };
 
   return (
-    <Modal title={`Rate for ${district.name}`} subtitle={`For ${dayText}, from 8 AM`} onClose={onClose} busy={busy}>
-      <form onSubmit={save} className="space-y-4">
-        <div className="grid grid-cols-[1fr_1fr_1fr] items-center gap-x-3 gap-y-4">
-          <span /><span className="text-xs font-black text-slate-500">Arloo rate (₹)</span><span className="text-xs font-black text-slate-500">Market rate (₹)</span>
-          {RATE_FIELDS.map((f, row) => [
-            <span key={f.product} className="text-sm font-bold text-slate-900">{f.product}<span className="block text-xs font-medium text-slate-500">per {f.unit}</span></span>,
-            ...[f.arlo, f.market].map((k, col) => (
-              <label key={k} className="block">
-                <input type="number" min="0.01" step="0.01" inputMode="decimal" autoFocus={row === 0 && col === 0} aria-label={NAME[k]} value={values[k]}
-                  onChange={(e) => { setValues({ ...values, [k]: e.target.value }); setAsking(false); }} className={inputClass} />
-                <span className="mt-1 block text-xs font-medium text-slate-500">{before(k) > 0 ? `Now ${money(before(k))}` : "Not set yet"}</span>
-              </label>
-            )),
-          ])}
-        </div>
-        {!(before("muttonArlo") > 0) && <p className="text-sm font-medium text-slate-500">Until a mutton rate is set, mutton is billed at {money(DEFAULT_MUTTON.muttonArlo)} per kg.</p>}
-        {asking && (
-          <Note tone="rose" title="Is this right?">
-            <ul>
-              {big.map((k) => <li key={k}>{NAME[k]}: {money(before(k))} to {money(number(k))} ({percentChange(number(k), before(k))}%)</li>)}
-              {upside.map((f) => <li key={f.product}>{f.product}: the Arloo rate is higher than the market rate</li>)}
-            </ul>
-          </Note>
-        )}
-        <div className="flex justify-end gap-3 pt-1">
-          <Btn onClick={onClose} disabled={busy}>Cancel</Btn>
-          <Btn type="submit" variant={asking ? "danger" : "primary"} busy={busy} disabled={incomplete}>{asking ? "Yes, save it" : "Save rate"}</Btn>
-        </div>
-      </form>
+    <Modal title={`Rate for ${district.name}`} subtitle={`For ${dayText}, from 8 AM`} onClose={onClose} busy={busy} onSubmit={save}
+      footer={<>
+        <Btn onClick={onClose} disabled={busy}>Cancel</Btn>
+        <Btn type="submit" variant={asking ? "danger" : "primary"} busy={busy} disabled={incomplete}>{asking ? "Yes, save it" : "Save rate"}</Btn>
+      </>}>
+      <div className="grid grid-cols-[1fr_1fr_1fr] items-center gap-x-3 gap-y-4">
+        <span /><span className="text-xs font-black text-slate-500">Arloo rate (₹)</span><span className="text-xs font-black text-slate-500">Market rate (₹)</span>
+        {RATE_FIELDS.map((f, row) => [
+          <span key={f.product} className="text-sm font-bold text-slate-900">{f.product}<span className="block text-xs font-medium text-slate-500">per {f.unit}</span></span>,
+          ...[f.arlo, f.market].map((k, col) => (
+            <label key={k} className="block">
+              <input type="number" min="0.01" step="0.01" inputMode="decimal" autoFocus={row === 0 && col === 0} aria-label={NAME[k]} value={values[k]}
+                onChange={(e) => { setValues({ ...values, [k]: e.target.value }); setAsking(false); }} className={inputClass} />
+              <span className="mt-1 block text-xs font-medium text-slate-500">{before(k) > 0 ? `Now ${money(before(k))}` : "Not set yet"}</span>
+            </label>
+          )),
+        ])}
+      </div>
+      {!(before("muttonArlo") > 0) && <p className="text-sm font-medium text-slate-500">Until a mutton rate is set, mutton is billed at {money(DEFAULT_MUTTON.muttonArlo)} per kg.</p>}
+      {asking && (
+        <Note tone="rose" title="Is this right?">
+          <ul>
+            {big.map((k) => <li key={k}>{NAME[k]}: {money(before(k))} to {money(number(k))} ({percentChange(number(k), before(k))}%)</li>)}
+            {upside.map((f) => <li key={f.product}>{f.product}: the Arloo rate is higher than the market rate</li>)}
+          </ul>
+        </Note>
+      )}
     </Modal>
   );
 }

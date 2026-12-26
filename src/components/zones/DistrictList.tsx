@@ -72,13 +72,11 @@ function AddDistrict({ state, onClose }: { state: StateItem; onClose: () => void
     }
   };
   return (
-    <Modal title="Add District" subtitle={state.name} onClose={onClose} busy={busy}>
-      <form onSubmit={save} className="space-y-4">
-        <Field label="Name"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} className={inputClass} /></Field>
-        <Field label="Code (2 digits)" hint="The shop app needs the same name and code before shops can choose this district."><input value={code} maxLength={2} inputMode="numeric" onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className={inputClass} /></Field>
-        {error && <p role="alert" className="text-sm font-bold text-rose-600">{error}</p>}
-        <div className="flex justify-end gap-3"><Btn onClick={onClose} disabled={busy}>Cancel</Btn><Btn type="submit" variant="primary" busy={busy}>Add</Btn></div>
-      </form>
+    <Modal title="Add District" subtitle={state.name} onClose={onClose} busy={busy} onSubmit={save}
+      footer={<><Btn onClick={onClose} disabled={busy}>Cancel</Btn><Btn type="submit" variant="primary" busy={busy}>Add</Btn></>}>
+      <Field label="Name"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} className={inputClass} /></Field>
+      <Field label="Code (2 digits)" hint="The shop app needs the same name and code before shops can choose this district."><input value={code} maxLength={2} inputMode="numeric" onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className={inputClass} /></Field>
+      {error && <p role="alert" className="text-sm font-bold text-rose-600">{error}</p>}
     </Modal>
   );
 }

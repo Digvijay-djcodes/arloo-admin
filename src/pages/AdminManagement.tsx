@@ -179,39 +179,37 @@ function AdminForm({ admin, onClose, onCreated }: { admin?: AdminRecord; onClose
     <Field label={label}><input type={type} value={text[key]} onChange={(e) => setText({ ...text, [key]: e.target.value })} className={inputClass} /></Field>
   );
   return (
-    <Modal title={admin ? "Role and Area" : "Add Admin"} subtitle={admin?.employeeName} onClose={onClose} busy={busy}>
-      <form onSubmit={save} className="space-y-4">
-        {!admin && <div className="grid gap-4 sm:grid-cols-2">{input("employeeName", "Name")}{input("employeeId", "Employee ID")}{input("email", "Email", "email")}{input("phone", "Phone", "tel")}</div>}
-        <Field label="Role"><Select value={role} onChange={(v) => setRole(v as AdminRole)} options={roles.map((r) => ({ label: ROLE_LABEL[r], value: r }))} /></Field>
-        {role !== "SUPER_ADMIN" && states.length !== 1 && (
-          <Field label="State"><Select value={stateId} onChange={(v) => { setStateId(v); setChosen([]); setZoneId(""); }} placeholder="Choose a state" options={states.map((s) => ({ label: s.name, value: s.id }))} /></Field>
-        )}
-        {single && stateId && districts.length !== 1 && (
-          <Field label="District"><Select value={chosen[0] || ""} onChange={(v) => { setChosen([v]); setZoneId(""); }} placeholder="Choose a district" options={inState.map((d) => ({ label: d.name, value: d.id }))} /></Field>
-        )}
-        {role === "REGIONAL_ADMIN" && stateId && (
-          <fieldset className="space-y-2">
-            <legend className="px-1 text-xs font-semibold text-slate-500">Districts ({chosen.length} chosen)</legend>
-            {inState.length > 8 && <SearchBox value={find} onChange={setFind} placeholder="Find a district" />}
-            <div className="stylish-scrollbar grid max-h-52 gap-1.5 overflow-y-auto sm:grid-cols-2">
-              {inState.filter((d) => d.name.toLowerCase().includes(find.trim().toLowerCase())).map((d) => {
-                const on = chosen.includes(d.id);
-                return (
-                  <button key={d.id} type="button" role="checkbox" aria-checked={on} onClick={() => setChosen(on ? chosen.filter((c) => c !== d.id) : [...chosen, d.id])}
-                    className={cn("flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm font-semibold", on ? "border-orange-400 bg-orange-50 text-orange-700" : "border-slate-200 text-slate-600 hover:border-orange-300")}>
-                    <span className="truncate">{d.name}</span>{on && <Check className="h-4 w-4 shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-        )}
-        {role === "ZONE_ADMIN" && chosen[0] && (zonesHere.length > 0
-          ? <Field label="Zone"><Select value={zoneId} onChange={setZoneId} placeholder="Choose a zone" options={zonesHere.map((z) => ({ label: z.name, value: z.id }))} /></Field>
-          : <Note>This district has no zones yet. Make one on the Zones page first.</Note>)}
-        {error && <p role="alert" className="text-sm font-bold text-rose-600">{error}</p>}
-        <div className="flex justify-end gap-3 pt-2"><Btn onClick={onClose} disabled={busy}>Cancel</Btn><Btn type="submit" variant="primary" busy={busy}>{admin ? "Save" : "Add admin"}</Btn></div>
-      </form>
+    <Modal title={admin ? "Role and Area" : "Add Admin"} subtitle={admin?.employeeName} onClose={onClose} busy={busy} onSubmit={save}
+      footer={<><Btn onClick={onClose} disabled={busy}>Cancel</Btn><Btn type="submit" variant="primary" busy={busy}>{admin ? "Save" : "Add admin"}</Btn></>}>
+      {!admin && <div className="grid gap-4 sm:grid-cols-2">{input("employeeName", "Name")}{input("employeeId", "Employee ID")}{input("email", "Email", "email")}{input("phone", "Phone", "tel")}</div>}
+      <Field label="Role"><Select value={role} onChange={(v) => setRole(v as AdminRole)} options={roles.map((r) => ({ label: ROLE_LABEL[r], value: r }))} /></Field>
+      {role !== "SUPER_ADMIN" && states.length !== 1 && (
+        <Field label="State"><Select value={stateId} onChange={(v) => { setStateId(v); setChosen([]); setZoneId(""); }} placeholder="Choose a state" options={states.map((s) => ({ label: s.name, value: s.id }))} /></Field>
+      )}
+      {single && stateId && districts.length !== 1 && (
+        <Field label="District"><Select value={chosen[0] || ""} onChange={(v) => { setChosen([v]); setZoneId(""); }} placeholder="Choose a district" options={inState.map((d) => ({ label: d.name, value: d.id }))} /></Field>
+      )}
+      {role === "REGIONAL_ADMIN" && stateId && (
+        <fieldset className="space-y-2">
+          <legend className="px-1 text-xs font-semibold text-slate-500">Districts ({chosen.length} chosen)</legend>
+          {inState.length > 8 && <SearchBox value={find} onChange={setFind} placeholder="Find a district" />}
+          <div className="stylish-scrollbar grid max-h-52 gap-1.5 overflow-y-auto sm:grid-cols-2">
+            {inState.filter((d) => d.name.toLowerCase().includes(find.trim().toLowerCase())).map((d) => {
+              const on = chosen.includes(d.id);
+              return (
+                <button key={d.id} type="button" role="checkbox" aria-checked={on} onClick={() => setChosen(on ? chosen.filter((c) => c !== d.id) : [...chosen, d.id])}
+                  className={cn("flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm font-semibold", on ? "border-orange-400 bg-orange-50 text-orange-700" : "border-slate-200 text-slate-600 hover:border-orange-300")}>
+                  <span className="truncate">{d.name}</span>{on && <Check className="h-4 w-4 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
+      {role === "ZONE_ADMIN" && chosen[0] && (zonesHere.length > 0
+        ? <Field label="Zone"><Select value={zoneId} onChange={setZoneId} placeholder="Choose a zone" options={zonesHere.map((z) => ({ label: z.name, value: z.id }))} /></Field>
+        : <Note>This district has no zones yet. Make one on the Zones page first.</Note>)}
+      {error && <p role="alert" className="text-sm font-bold text-rose-600">{error}</p>}
     </Modal>
   );
 }

@@ -53,28 +53,23 @@ export default function PartnerForm({ partner, defaultTerritory, onClose, onSave
   };
 
   return (
-    <Modal title={partner ? "Edit Delivery Partner" : "Add Delivery Partner"} onClose={onClose} busy={busy}>
-      <form onSubmit={save} className="space-y-4">
-        <Field label="Name"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} className={inputClass} /></Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Mobile number"><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} /></Field>
-          <Field label="Vehicle no. (optional)"><input value={vehicle} onChange={(e) => setVehicle(e.target.value)} className={inputClass} /></Field>
-        </div>
-        <Field label="Works in">
-          <Select
-            value={place} onChange={setPlace} disabled={scope?.role === "ZONE_ADMIN"} placeholder="Choose a zone or district"
-            options={[
-              ...zones.map((z) => ({ label: `${z.name} · ${z.districtName}`, value: `z:${z.id}` })),
-              ...(scope?.role === "ZONE_ADMIN" ? [] : districts.map((d) => ({ label: `All of ${d.name}`, value: `d:${d.id}` }))),
-            ]}
-          />
-        </Field>
-        {error && <p role="alert" className="text-sm font-bold text-rose-600">{error}</p>}
-        <div className="flex justify-end gap-3 pt-2">
-          <Btn onClick={onClose} disabled={busy}>Cancel</Btn>
-          <Btn type="submit" variant="primary" busy={busy}>Save</Btn>
-        </div>
-      </form>
+    <Modal title={partner ? "Edit Delivery Partner" : "Add Delivery Partner"} onClose={onClose} busy={busy} onSubmit={save}
+      footer={<><Btn onClick={onClose} disabled={busy}>Cancel</Btn><Btn type="submit" variant="primary" busy={busy}>Save</Btn></>}>
+      <Field label="Name"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} className={inputClass} /></Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Mobile number"><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} /></Field>
+        <Field label="Vehicle no. (optional)"><input value={vehicle} onChange={(e) => setVehicle(e.target.value)} className={inputClass} /></Field>
+      </div>
+      <Field label="Works in">
+        <Select
+          value={place} onChange={setPlace} disabled={scope?.role === "ZONE_ADMIN"} placeholder="Choose a zone or district"
+          options={[
+            ...zones.map((z) => ({ label: `${z.name} · ${z.districtName}`, value: `z:${z.id}` })),
+            ...(scope?.role === "ZONE_ADMIN" ? [] : districts.map((d) => ({ label: `All of ${d.name}`, value: `d:${d.id}` }))),
+          ]}
+        />
+      </Field>
+      {error && <p role="alert" className="text-sm font-bold text-rose-600">{error}</p>}
     </Modal>
   );
 }

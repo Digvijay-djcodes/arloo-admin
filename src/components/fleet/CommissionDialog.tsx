@@ -30,16 +30,14 @@ export default function CommissionDialog({ onClose }: { onClose: () => void }) {
     if (saved) onClose();
   };
   return (
-    <Modal title="Owner Commission" subtitle="One commission for all owners, in all areas" onClose={onClose} busy={busy}>
-      <form onSubmit={save} className="space-y-4">
-        {failed && <Note tone="rose">The present commission could not be loaded.</Note>}
-        {now && FIELDS.every(([k]) => now[k] === 0) && <Note>No commission is set, so owners see no income in the driver app.</Note>}
-        <div className="grid gap-4 sm:grid-cols-3">
-          {FIELDS.map(([k, label]) => <Field key={k} label={label}><input type="number" min="0" step="0.01" aria-label={label} value={value(k)} disabled={!now} onChange={(e) => setForm({ ...form, [k]: e.target.value })} className={inputClass} /></Field>)}
-        </div>
-        <p className="text-sm font-medium text-slate-500">It counts from the next delivery. Past deliveries do not change.</p>
-        <div className="flex justify-end gap-3"><Btn onClick={onClose} disabled={busy}>Cancel</Btn><Btn type="submit" variant="primary" busy={busy} disabled={!ok}>Save</Btn></div>
-      </form>
+    <Modal title="Owner Commission" subtitle="One commission for all owners, in all areas" onClose={onClose} busy={busy} onSubmit={save}
+      footer={<><Btn onClick={onClose} disabled={busy}>Cancel</Btn><Btn type="submit" variant="primary" busy={busy} disabled={!ok}>Save</Btn></>}>
+      {failed && <Note tone="rose">The present commission could not be loaded.</Note>}
+      {now && FIELDS.every(([k]) => now[k] === 0) && <Note>No commission is set, so owners see no income in the driver app.</Note>}
+      <div className="grid gap-4 sm:grid-cols-3">
+        {FIELDS.map(([k, label]) => <Field key={k} label={label}><input type="number" min="0" step="0.01" aria-label={label} value={value(k)} disabled={!now} onChange={(e) => setForm({ ...form, [k]: e.target.value })} className={inputClass} /></Field>)}
+      </div>
+      <p className="text-sm font-medium text-slate-500">It counts from the next delivery. Past deliveries do not change.</p>
     </Modal>
   );
 }

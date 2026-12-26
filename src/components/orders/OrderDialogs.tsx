@@ -139,21 +139,21 @@ export function AssignDialog({ order, onAssign, onClose }: {
       footer={<>
         {can(scope?.role, "managePartners") && <Btn icon={UserPlus} onClick={() => setAdding(true)} disabled={busy} className="mr-auto">New partner</Btn>}
         <Btn variant="primary" busy={busy} disabled={!canAssign} onClick={assign}>
-          {person ? `Assign to ${person.name.split(" ")[0] || "driver"}` : "Assign"}
+          {canAssign ? `Assign to ${(person?.name || partner!.name).split(" ")[0]}` : "Assign"}
         </Btn>
       </>}
+      top={<SearchBox value={search} onChange={setSearch} placeholder="Search owner, driver, phone or vehicle" />}
     >
       {!zoneId && <Note>This order has no zone yet. The nearest owners come first.</Note>}
       {!from && <Note>The shop has no GPS location yet, so the distance is not known: same zone first, then the district.</Note>}
       <p className="text-xs font-medium text-slate-500">Choose the vehicle owner, then the driver who takes this order. A driver can take more than one order.</p>
-      <SearchBox value={search} onChange={setSearch} placeholder="Search owner, driver, phone or vehicle" />
       {(hidden > 0 || offDuty) && (
         <button type="button" onClick={() => setOffDuty(!offDuty)} className="text-xs font-bold text-orange-600 hover:underline">
           {offDuty ? "Hide drivers who are off duty" : `Show ${hidden} owner${hidden > 1 ? "s" : ""} whose drivers are off duty`}
         </button>
       )}
       {list.length === 0 ? <Empty title="No driver available" hint="Add a new partner, or ask a driver to go on duty." /> : (
-        <ul className="stylish-scrollbar max-h-[26rem] space-y-3 overflow-y-auto pr-1">
+        <ul className="space-y-3">
           {list.map((p) => {
             const app = usesApp(p), rows = app ? choices(p) : [], open = ownerId === p.id;
             return (
@@ -227,20 +227,18 @@ export function InputDialog({ title, text, label, numeric, confirm, onConfirm, o
   const [busy, setBusy] = useState(false);
   const ok = numeric ? Number(value) > 0 : value.trim() !== "";
   return (
-    <Modal title={title} onClose={onClose} busy={busy}>
-      <form className="space-y-4" onSubmit={async (e) => { e.preventDefault(); setBusy(true); await onConfirm(value.trim()); onClose(); }}>
-        <div className="text-sm font-medium text-slate-600">{text}</div>
-        <Field label={label}>
-          <input
-            autoFocus type={numeric ? "number" : "text"} min={numeric ? 1 : undefined} step={numeric ? "0.01" : undefined}
-            value={value} onChange={(e) => setValue(e.target.value)} className={inputClass}
-          />
-        </Field>
-        <div className="flex justify-end gap-3 pt-2">
-          <Btn onClick={onClose} disabled={busy}>Cancel</Btn>
-          <Btn type="submit" variant="primary" busy={busy} disabled={!ok}>{confirm}</Btn>
-        </div>
-      </form>
+    <Modal
+      title={title} onClose={onClose} busy={busy}
+      onSubmit={async (e) => { e.preventDefault(); setBusy(true); await onConfirm(value.trim()); onClose(); }}
+      footer={<><Btn onClick={onClose} disabled={busy}>Cancel</Btn><Btn type="submit" variant="primary" busy={busy} disabled={!ok}>{confirm}</Btn></>}
+    >
+      <div className="text-sm font-medium text-slate-600">{text}</div>
+      <Field label={label}>
+        <input
+          autoFocus type={numeric ? "number" : "text"} min={numeric ? 1 : undefined} step={numeric ? "0.01" : undefined}
+          value={value} onChange={(e) => setValue(e.target.value)} className={inputClass}
+        />
+      </Field>
     </Modal>
   );
 }

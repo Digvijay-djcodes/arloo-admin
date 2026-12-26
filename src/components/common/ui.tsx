@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, Check, ChevronDown, Loader2, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -202,10 +203,34 @@ export function Select({ value, onChange, options, placeholder = "Select...", di
   const [open, setOpen] = useState(false);
   const [find, setFind] = useState("");
   const box = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  /** What the open list is drawn in: the dialog it belongs to, or the page. */
+  const [host, setHost] = useState<Element | null>(null);
+  const [place, setPlace] = useState<React.CSSProperties>({});
+
+  // The list floats above everything, so a scrolling dialog cannot cut it. It opens upwards when there is no room below.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const put = () => {
+      const r = box.current!.getBoundingClientRect(), width = Math.max(r.width, 200);
+      const below = window.innerHeight - r.bottom, upwards = below < 320 && r.top > below;
+      setPlace({
+        width, left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)),
+        maxHeight: Math.min(310, (upwards ? r.top : below) - 14),
+        ...(upwards ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
+      });
+    };
+    put();
+    window.addEventListener("resize", put);
+    document.addEventListener("scroll", put, true);
+    return () => { window.removeEventListener("resize", put); document.removeEventListener("scroll", put, true); };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const close = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node) && !menu.current?.contains(e.target as Node)) setOpen(false);
+    };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", key, true);
@@ -218,21 +243,21 @@ export function Select({ value, onChange, options, placeholder = "Select...", di
     <div className={cn("relative min-w-0", className)} ref={box}>
       <button
         type="button" disabled={disabled} aria-label={label || placeholder} aria-expanded={open}
-        onClick={() => { setFind(""); setOpen(!open); }}
+        onClick={(e) => { setFind(""); setHost(e.currentTarget.closest("[role=dialog]") || document.body); setOpen(!open); }}
         className={cn(inputClass, "flex items-center justify-between gap-2 text-left", open && "border-orange-400 bg-white")}
       >
         <span className="truncate">{options.find((o) => o.value === value)?.label || placeholder}</span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-slate-400 transition-transform", open && "rotate-180 text-orange-500")} />
       </button>
-      {open && (
-        <div className="animate-in absolute left-0 top-[calc(100%+6px)] z-[110] w-full min-w-[200px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+      {open && host && createPortal(
+        <div ref={menu} style={place} className="fixed z-[110] flex flex-col rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
           {long && (
             <input
               autoFocus value={find} onChange={(e) => setFind(e.target.value)} placeholder="Type to find..."
-              className="mb-1 h-9 w-full rounded-lg border border-slate-200 px-3 text-sm font-medium outline-none focus:border-orange-400"
+              className="mb-1 h-9 w-full shrink-0 rounded-lg border border-slate-200 px-3 text-sm font-medium outline-none focus:border-orange-400"
             />
           )}
-          <div className="stylish-scrollbar max-h-60 overflow-y-auto">
+          <div className="stylish-scrollbar min-h-0 overflow-y-auto">
             {shown.length === 0 && <p className="px-3 py-2.5 text-sm font-medium text-slate-400">Nothing found</p>}
             {shown.map((o) => (
               <button
@@ -247,7 +272,8 @@ export function Select({ value, onChange, options, placeholder = "Select...", di
               </button>
             ))}
           </div>
-        </div>
+        </div>,
+        host,
       )}
     </div>
   );
@@ -285,9 +311,14 @@ export function Filters({ children, active, onClear }: { children: React.ReactNo
 
 // ── Dialog ──────────────────────────────────────────────────────────────────
 
-export function Modal({ title, subtitle, onClose, busy, children, footer, wide }: {
+/** The title and the buttons always stay on the screen; only the part between them scrolls. */
+export function Modal({ title, subtitle, onClose, busy, top, children, footer, wide, onSubmit }: {
   title: string; subtitle?: React.ReactNode; onClose: () => void; busy?: boolean;
+  /** Stays above the scrolling part, e.g. a search box. */
+  top?: React.ReactNode;
   children: React.ReactNode; footer?: React.ReactNode; wide?: boolean;
+  /** Makes the dialog a form: Enter and the submit button in the footer call this. */
+  onSubmit?: (e: React.FormEvent) => void;
 }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onClose(); };
@@ -295,26 +326,26 @@ export function Modal({ title, subtitle, onClose, busy, children, footer, wide }
     return () => document.removeEventListener("keydown", key);
   }, [busy, onClose]);
 
+  const Box = onSubmit ? "form" : "div";
   return (
-    <div className="fixed inset-0 z-[90] overflow-y-auto bg-slate-900/50 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="flex min-h-full items-center justify-center p-4">
-        <div className={cn("animate-in w-full rounded-[24px] border border-slate-200/80 bg-white shadow-2xl", wide ? "max-w-3xl" : "max-w-lg")}>
-          <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-            <div className="min-w-0">
-              <h3 className="text-xl font-black tracking-tight text-slate-900">{title}</h3>
-              {subtitle && <p className="mt-0.5 text-sm font-medium text-slate-500">{subtitle}</p>}
-            </div>
-            <button
-              type="button" aria-label="Close" disabled={busy} onClick={onClose}
-              className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            >
-              <X className="h-5 w-5" />
-            </button>
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={title}>
+      <Box {...(onSubmit && { onSubmit })} className={cn("animate-in flex max-h-full w-full flex-col overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-2xl", wide ? "max-w-3xl" : "max-w-lg")}>
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
+          <div className="min-w-0">
+            <h3 className="text-xl font-black tracking-tight text-slate-900">{title}</h3>
+            {subtitle && <p className="mt-0.5 text-sm font-medium text-slate-500">{subtitle}</p>}
           </div>
-          <div className="space-y-4 px-6 py-5">{children}</div>
-          {footer && <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 px-6 py-4">{footer}</div>}
+          <button
+            type="button" aria-label="Close" disabled={busy} onClick={onClose}
+            className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
-      </div>
+        {top && <div className="shrink-0 px-6 pt-5">{top}</div>}
+        <div className="stylish-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">{children}</div>
+        {footer && <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-slate-100 px-6 py-4">{footer}</div>}
+      </Box>
     </div>
   );
 }
