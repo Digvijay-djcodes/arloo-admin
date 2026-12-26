@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { ChevronRight, CreditCard, IndianRupee, Package, Wallet } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, ChevronRight, CreditCard, IndianRupee, Package, Wallet } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import DataTable, { type Column } from "@/components/common/DataTable";
 import Growth from "@/components/common/Growth";
@@ -27,9 +27,9 @@ export default function Dashboard() {
   const districts = useMyDistricts();
   const zones = useMyZones();
   const [days, setDays] = useState("7");
-  const [stateId, setStateId] = useState("");
-  const [districtId, setDistrictId] = useState("");
-  const [zoneId, setZoneId] = useState("");
+  // The open area is in the address, so the browser's back button goes one level up
+  const [params, setParams] = useSearchParams();
+  const stateId = params.get("state") || "", districtId = params.get("district") || "", zoneId = params.get("zone") || "";
   const [showAll, setShowAll] = useState(false);
 
   // Where the admin's own area starts; a click goes deeper from there
@@ -87,16 +87,19 @@ export default function Dashboard() {
     })).filter((s) => s.orders > 0).sort((a, b) => b.billed - a.billed || b.orders - a.orders);
   }, [period]);
 
-  const go = (id: string) => {
+  const open = (state: string, district = "", zone = "") => {
     setShowAll(false);
-    if (level === "STATE") setStateId(id);
-    if (level === "DISTRICT") setDistrictId(id);
-    if (level === "ZONE") setZoneId(id);
+    setParams({ ...(state && { state }), ...(district && { district }), ...(zone && { zone }) });
+    document.getElementById("area")?.scrollIntoView();
   };
+  const go = (id: string) => (level === "STATE" ? open(id) : level === "DISTRICT" ? open(stateId, id) : open(stateId, districtId, id));
+  const up = zoneId ? { to: "zones", go: () => open(stateId, districtId) }
+    : districtId ? { to: "districts", go: () => open(stateId) }
+      : stateId ? { to: "states", go: () => open("") } : null;
   const trail = [
-    { name: scope?.label || "My area", back: () => { setStateId(""); setDistrictId(""); setZoneId(""); } },
-    ...(stateId ? [{ name: directory.state.get(stateId)?.name || "No state", back: () => { setDistrictId(""); setZoneId(""); } }] : []),
-    ...(districtId ? [{ name: directory.district.get(districtId)?.name || "No district", back: () => setZoneId("") }] : []),
+    { name: scope?.label || "My area", back: () => open("") },
+    ...(stateId ? [{ name: directory.state.get(stateId)?.name || "No state", back: () => open(stateId) }] : []),
+    ...(districtId ? [{ name: directory.district.get(districtId)?.name || "No district", back: () => open(stateId, districtId) }] : []),
     ...(zoneId ? [{ name: directory.zone.get(zoneId)?.name || "No zone", back: () => {} }] : []),
   ];
 
@@ -118,8 +121,10 @@ export default function Dashboard() {
     <Page title="Dashboard" subtitle="Your work first, then how your area is doing.">
       <WorkList />
 
-      <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
-        <nav aria-label="Area" className="flex min-w-0 flex-wrap items-center gap-1 text-lg font-black text-slate-900">
+      <div id="area" className="scroll-mt-[72px]" />
+      <div className={cn("flex flex-col gap-3 py-2 sm:flex-row sm:items-center sm:justify-between", up && "sticky top-[72px] z-30 -mx-2 bg-[#FAFAFB] px-2")}>
+        <nav aria-label="Area" className="flex min-w-0 flex-wrap items-center gap-1 text-base font-black text-slate-900 sm:text-lg">
+          {up && <Btn icon={ArrowLeft} onClick={up.go} className="mr-2">Back to {up.to}</Btn>}
           {trail.map((t, i) => (
             <span key={i} className="flex items-center gap-1">
               {i > 0 && <ChevronRight className="h-4 w-4 text-slate-400" />}
