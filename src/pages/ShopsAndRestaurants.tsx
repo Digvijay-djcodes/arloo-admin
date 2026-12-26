@@ -42,14 +42,14 @@ export default function Shops() {
   const districtName = (s: LiveShop) => directory.district.get(s.territory.districtId)?.name || "";
 
   const columns: Column<LiveShop>[] = [
-    { header: "Shop", width: "22%", cell: (s) => <TwoLine main={s.shopName} sub={s.ownerName} /> },
-    { header: "Phone", width: "13%", cell: (s) => s.ownerPhone || "-" },
-    { header: "Zone", width: "18%", cell: (s) => <TwoLine main={zoneName(s) || <Pill tone="amber">No zone</Pill>} sub={[districtName(s), s.pincode].filter(Boolean).join(" · ")} /> },
-    { header: "Orders", width: "14%", cell: (s) => { const a = activity.get(s.uid); return <TwoLine main={a?.count || 0} sub={a ? `last ${dayLabel(dayKey(a.last))}` : "none yet"} />; } },
-    { header: "KYC", width: "13%", phone: "corner", cell: (s) => <KycPill shop={s} /> },
-    { header: "Credit due", width: "10%", align: "right", cell: (s) => (s.creditDue > 0 ? <span className="text-rose-600">{money(s.creditDue)}</span> : "-") },
+    { header: "Shop", cell: (s) => <TwoLine main={s.shopName} sub={s.ownerName} /> },
+    { header: "Phone", cell: (s) => s.ownerPhone || "-" },
+    { header: "Zone", cell: (s) => <TwoLine main={zoneName(s) || <Pill tone="amber">No zone</Pill>} sub={[districtName(s), s.pincode].filter(Boolean).join(" · ")} /> },
+    { header: "Orders", cell: (s) => { const a = activity.get(s.uid); return <TwoLine main={a?.count || 0} sub={a ? `last ${dayLabel(dayKey(a.last))}` : "none yet"} />; } },
+    { header: "KYC", phone: "corner", cell: (s) => <KycPill shop={s} /> },
+    { header: "Credit due", cell: (s) => (s.creditDue > 0 ? <span className="text-rose-600">{money(s.creditDue)}</span> : "-") },
     ...(can(scope?.role, "manageZones") ? [{
-      header: "Action", width: "12%", align: "right",
+      header: "Action",
       cell: (s) => <Btn size="sm" icon={MapPin} onClick={(e) => { e.stopPropagation(); setZoning(s); }}>Zone</Btn>,
     } as Column<LiveShop>] : []),
   ];

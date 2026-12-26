@@ -55,17 +55,17 @@ export default function RateHistory() {
   const rows = data.id === id ? joinDays([...(data.old || []), ...(data.current || [])]) : [];
 
   const columns: Column<DayRate>[] = [
-    { header: "Day", width: "16%", cell: (r) => <span className="font-bold text-slate-900">{dayLabel(r.day)}</span> },
+    { header: "Day", cell: (r) => <span className="font-bold text-slate-900">{dayLabel(r.day)}</span> },
     ...RATE_FIELDS.map((f): Column<DayRate> => ({
-      header: `${f.product} / ${f.unit}`, width: "20%", align: "right",
+      header: `${f.product} / ${f.unit}`,
       cell: (r) => {
         const now = Number(r.rate[f.arlo]) || 0, before = Number(r.before?.[f.arlo]) || 0, market = Number(r.rate[f.market]) || 0;
         return now > 0 ? (
-          <TwoLine main={<span className="inline-flex items-center gap-2">{before > 0 && before !== now && <Growth now={now} before={before} />}{money(now)}</span>} sub={market > 0 ? `market ${money(market)}` : ""} />
+          <TwoLine main={<span className="inline-flex items-center gap-2">{money(now)}{before > 0 && before !== now && <Growth now={now} before={before} />}</span>} sub={market > 0 ? `market ${money(market)}` : ""} />
         ) : "-";
       },
     })),
-    { header: "Saved", width: "24%", cell: (r) => <TwoLine main={r.rate.updatedBy || "-"} sub={dateTime(Number(r.rate.updatedAt) || 0)} /> },
+    { header: "Saved", cell: (r) => <TwoLine main={r.rate.updatedBy || "-"} sub={dateTime(Number(r.rate.updatedAt) || 0)} /> },
   ];
 
   const exportCsv = () => downloadCsv(`Rate_History_${district!.name.replace(/\s+/g, "_")}`,

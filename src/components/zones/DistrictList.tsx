@@ -28,13 +28,13 @@ export default function DistrictList({ stateId, onState }: { stateId: string; on
   };
 
   const columns: Column<DistrictItem>[] = [
-    { header: "District", width: "30%", cell: (d) => <span className="font-bold text-slate-900">{d.name}</span> },
-    { header: "Code", width: "11%", cell: (d) => d.code || d.id },
-    { header: "Zones", width: "11%", align: "right", cell: (d) => zonesIn(d.id) },
-    { header: "Shops", width: "11%", align: "right", cell: (d) => shopsIn(d.id) },
-    { header: "Status", width: "20%", phone: "corner", cell: (d) => (!d.isActive ? <Pill>Hidden</Pill> : d.hasRate ? <Pill tone="green">In use</Pill> : <Pill tone="amber">No rate yet</Pill>) },
+    { header: "District", cell: (d) => <span className="font-bold text-slate-900">{d.name}</span> },
+    { header: "Code", cell: (d) => d.code || d.id },
+    { header: "Zones", cell: (d) => zonesIn(d.id) },
+    { header: "Shops", cell: (d) => shopsIn(d.id) },
+    { header: "Status", phone: "corner", cell: (d) => (!d.isActive ? <Pill>Hidden</Pill> : d.hasRate ? <Pill tone="green">In use</Pill> : <Pill tone="amber">No rate yet</Pill>) },
     {
-      header: "Action", width: "17%", align: "right",
+      header: "Action",
       cell: (d) => {
         const used = d.isActive && (zonesIn(d.id) > 0 || shopsIn(d.id) > 0);
         return <Btn size="sm" icon={d.isActive ? EyeOff : Eye} busy={busy === d.id} disabled={used} title={used ? "It has zones or shops" : undefined} onClick={() => toggle("districts", d)}>{d.isActive ? "Hide" : "Show"}</Btn>;

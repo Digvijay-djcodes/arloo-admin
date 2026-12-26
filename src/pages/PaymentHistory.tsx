@@ -63,19 +63,19 @@ export default function PaymentHistory() {
   const areaOf = (t: Territory) => ({ zone: directory.zone.get(t.zoneId)?.name || "No zone", district: directory.district.get(t.districtId)?.name || "" });
 
   const columns: Column<Row>[] = [
-    { header: "Shop", width: "24%", cell: (p) => <TwoLine main={p.shopName} sub={p.ownerName} /> },
-    { header: "For", width: "18%", cell: (p) => <TwoLine main={KIND[p.kind]} sub={p.kind === "CREDIT" ? "" : p.orderId} /> },
-    { header: "Area", width: "16%", cell: (p) => <TwoLine main={areaOf(p.territory).zone} sub={areaOf(p.territory).district} /> },
-    { header: "Paid on", width: "15%", cell: (p) => <TwoLine main={p.day ? dayLabel(p.day) : "-"} sub={p.when.split(",")[1]?.trim()} /> },
-    { header: "How", width: "15%", cell: (p) => <TwoLine main={p.method} sub={p.transactionId} /> },
-    { header: "Amount", width: "12%", align: "right", phone: "corner", cell: (p) => <span className="font-black text-slate-900">{money(p.amount)}</span> },
+    { header: "Shop", cell: (p) => <TwoLine main={p.shopName} sub={p.ownerName} /> },
+    { header: "For", cell: (p) => <TwoLine main={KIND[p.kind]} sub={p.kind === "CREDIT" ? "" : p.orderId} /> },
+    { header: "Area", cell: (p) => <TwoLine main={areaOf(p.territory).zone} sub={areaOf(p.territory).district} /> },
+    { header: "Paid on", cell: (p) => <TwoLine main={p.day ? dayLabel(p.day) : "-"} sub={p.when.split(",")[1]?.trim()} /> },
+    { header: "How", cell: (p) => <TwoLine main={p.method} sub={p.transactionId} /> },
+    { header: "Amount", phone: "corner", cell: (p) => <span className="font-black text-slate-900">{money(p.amount)}</span> },
   ];
   const debtColumns: Column<LiveShop>[] = [
-    { header: "Shop", width: "28%", cell: (s) => <TwoLine main={s.shopName} sub={s.ownerName} /> },
-    { header: "Phone", width: "16%", cell: (s) => s.ownerPhone || "-" },
-    { header: "Area", width: "20%", cell: (s) => <TwoLine main={areaOf(s.territory).zone} sub={areaOf(s.territory).district} /> },
-    { header: "Status", width: "18%", cell: (s) => (isPast(s.creditDueAt) ? <Pill tone="rose">Due since {dayLabel(dayKey(s.creditDueAt))}</Pill> : <Pill>Not due yet</Pill>) },
-    { header: "Credit due", width: "18%", align: "right", phone: "corner", cell: (s) => <TwoLine main={money(s.creditDue)} sub={s.creditLimit > 0 ? `of ${money(s.creditLimit)}` : ""} /> },
+    { header: "Shop", cell: (s) => <TwoLine main={s.shopName} sub={s.ownerName} /> },
+    { header: "Phone", cell: (s) => s.ownerPhone || "-" },
+    { header: "Area", cell: (s) => <TwoLine main={areaOf(s.territory).zone} sub={areaOf(s.territory).district} /> },
+    { header: "Status", cell: (s) => (isPast(s.creditDueAt) ? <Pill tone="rose">Due since {dayLabel(dayKey(s.creditDueAt))}</Pill> : <Pill>Not due yet</Pill>) },
+    { header: "Credit due", phone: "corner", cell: (s) => <TwoLine main={money(s.creditDue)} sub={s.creditLimit > 0 ? `of ${money(s.creditLimit)}` : ""} /> },
   ];
 
   const exportCsv = () => (tab === "CREDIT"

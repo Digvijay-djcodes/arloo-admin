@@ -89,9 +89,9 @@ export default function PincodeImport({ stateId, onState }: { stateId: string; o
         <Panel title="District names" count={names.length} actions={open.length > 0 ? <Pill tone="amber">{open.length} to match</Pill> : <Pill tone="green">All matched</Pill>}>
           <p className="px-5 pt-4 text-sm font-medium text-slate-500">India Post writes some names differently. Choose our district for each one.</p>
           <DataTable rows={[...open, ...names.filter((n) => map[n])]} rowKey={(n) => n} empty="" pageSize={40} columns={[
-            { header: "India Post name", width: "35%", cell: (n) => <span className="font-bold text-slate-900">{n}</span> },
-            { header: "Pincodes", width: "20%", align: "right", cell: (n) => entries.filter((e) => e.districts.includes(n)).length },
-            { header: "Our district", width: "45%", cell: (n) => map[n] ? directory.district.get(map[n])?.name || "-" : <Pill tone="amber">Not matched</Pill> },
+            { header: "India Post name", cell: (n) => <span className="font-bold text-slate-900">{n}</span> },
+            { header: "Pincodes", cell: (n) => entries.filter((e) => e.districts.includes(n)).length },
+            { header: "Our district", cell: (n) => map[n] ? directory.district.get(map[n])?.name || "-" : <Pill tone="amber">Not matched</Pill> },
           ]} />
           <div className="grid gap-4 border-t border-slate-100 p-5 sm:grid-cols-2 xl:grid-cols-3">
             {names.map((n) => (

@@ -37,16 +37,16 @@ export default function DailyRates() {
     .sort((a, b) => (shopCount.get(b.id) || 0) - (shopCount.get(a.id) || 0) || a.name.localeCompare(b.name));
 
   const columns: Column<DistrictItem>[] = [
-    { header: "District", width: "22%", cell: (d) => <TwoLine main={d.name} sub={`${shopCount.get(d.id) || 0} shops`} /> },
+    { header: "District", cell: (d) => <TwoLine main={d.name} sub={`${shopCount.get(d.id) || 0} shops`} /> },
     ...RATE_FIELDS.map((f): Column<DistrictItem> => ({
-      header: `${f.product} / ${f.unit}`, width: "15%", align: "right",
+      header: `${f.product} / ${f.unit}`,
       cell: (d) => {
         const r = rates.get(d.id), arlo = Number(r?.[f.arlo]) || 0, market = Number(r?.[f.market]) || 0;
         return arlo > 0 ? <TwoLine main={money(arlo)} sub={market > 0 ? `market ${money(market)}` : ""} /> : <span className="text-slate-400">Not set</span>;
       },
     })),
     {
-      header: "Last change", width: "20%",
+      header: "Last change",
       cell: (d) => {
         const r = rates.get(d.id);
         return <TwoLine main={isRateSet(r) ? <Pill tone="green">Set for {dayLabel(day).slice(0, 6)}</Pill> : <Pill tone="amber">Old rate</Pill>}
@@ -54,7 +54,7 @@ export default function DailyRates() {
       },
     },
     ...(editor ? [{
-      header: "Action", width: "13%", align: "right", phone: "corner",
+      header: "Action", phone: "corner",
       cell: (d) => <Btn size="sm" icon={Pencil} onClick={() => setEditing(d)}>{rates.get(d.id)?.updatedAt ? "Change" : "Set"}</Btn>,
     } as Column<DistrictItem>] : []),
   ];

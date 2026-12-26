@@ -118,30 +118,30 @@ export default function PartnerDetails() {
         {manages && <LoginPanel key={id} id={id} name={partner.name} />}
         <Panel title="Vehicles" count={fleet.length}>
           <DataTable rows={fleet} rowKey={(v) => v.id} empty="No vehicles" emptyHint="The owner adds vehicles in the driver app." columns={[
-            { header: "Vehicle", width: "22%", cell: (v) => <TwoLine main={v.vehicleNo} sub={v.vehicleType} /> },
-            { header: "Carries", width: "12%", align: "right", cell: (v) => `${v.capacityKg.toLocaleString("en-IN")} kg` },
-            { header: "Zone", width: "20%", cell: (v) => directory.zone.get(v.zoneId || partner.zoneId)?.name || "-" },
-            { header: "Driver", width: "20%", cell: (v) => (v.driverId ? nameOf(v.driverId) || "-" : "No driver") },
-            { header: "KYC", width: "13%", phone: "corner", cell: (v) => <ReviewPill status={v.status} /> },
-            { header: "Action", width: "13%", align: "right", cell: (v) => (manages && v.status === "VERIFIED" ? <Btn size="sm" icon={MapPin} onClick={() => setMoving(v)}>Zone</Btn> : "-") },
+            { header: "Vehicle", cell: (v) => <TwoLine main={v.vehicleNo} sub={v.vehicleType} /> },
+            { header: "Carries", cell: (v) => `${v.capacityKg.toLocaleString("en-IN")} kg` },
+            { header: "Zone", cell: (v) => directory.zone.get(v.zoneId || partner.zoneId)?.name || "-" },
+            { header: "Driver", cell: (v) => (v.driverId ? nameOf(v.driverId) || "-" : "No driver") },
+            { header: "KYC", phone: "corner", cell: (v) => <ReviewPill status={v.status} /> },
+            { header: "Action", cell: (v) => (manages && v.status === "VERIFIED" ? <Btn size="sm" icon={MapPin} onClick={() => setMoving(v)}>Zone</Btn> : "-") },
           ]} />
         </Panel>
         <Panel title="Drivers" count={hired.length}>
           <DataTable rows={hired} rowKey={(d) => d.id} empty="No drivers" emptyHint="The owner adds drivers in the driver app." columns={[
-            { header: "Driver", width: "30%", cell: (d) => <TwoLine main={d.name} sub={<a href={`tel:${d.phone}`}>{d.phone}</a>} /> },
-            { header: "Vehicle", width: "20%", cell: (d) => fleet.find((v) => v.id === d.vehicleId)?.vehicleNo || "-" },
-            { header: "Licence until", width: "15%", cell: (d) => d.licenceExpiry || "-" },
-            { header: "Now", width: "15%", cell: (d) => (!d.active ? <Pill>Switched off</Pill> : d.status !== "VERIFIED" ? <Pill>Not ready</Pill> : d.onTrip ? <Pill tone="blue">On a trip</Pill> : <Pill tone="green">Free</Pill>) },
-            { header: "KYC", width: "20%", phone: "corner", cell: (d) => <ReviewPill status={d.status} /> },
+            { header: "Driver", cell: (d) => <TwoLine main={d.name} sub={<a href={`tel:${d.phone}`}>{d.phone}</a>} /> },
+            { header: "Vehicle", cell: (d) => fleet.find((v) => v.id === d.vehicleId)?.vehicleNo || "-" },
+            { header: "Licence until", cell: (d) => d.licenceExpiry || "-" },
+            { header: "Now", cell: (d) => (!d.active ? <Pill>Switched off</Pill> : d.status !== "VERIFIED" ? <Pill>Not ready</Pill> : d.onTrip ? <Pill tone="blue">On a trip</Pill> : <Pill tone="green">Free</Pill>) },
+            { header: "KYC", phone: "corner", cell: (d) => <ReviewPill status={d.status} /> },
           ]} />
         </Panel>
         <Panel title="Open orders" count={mine.filter(isOpen).length}><OrderList orders={mine.filter(isOpen)} empty="No open orders" /></Panel>
         {problems.length > 0 && (
           <Panel title="Failed deliveries" count={problems.length}>
             <DataTable rows={problems} rowKey={(p) => p.id} empty="" columns={[
-              { header: "Order", width: "18%", cell: (p) => p.orderNo }, { header: "Shop", width: "24%", cell: (p) => p.shopName },
-              { header: "Reason", width: "22%", cell: (p) => p.reason }, { header: "Driver", width: "18%", cell: (p) => <TwoLine main={p.driverName} sub={p.vehicleNo} /> },
-              { header: "When", width: "18%", cell: (p) => dateTime(p.at) },
+              { header: "Order", cell: (p) => p.orderNo }, { header: "Shop", cell: (p) => p.shopName },
+              { header: "Reason", cell: (p) => p.reason }, { header: "Driver", cell: (p) => <TwoLine main={p.driverName} sub={p.vehicleNo} /> },
+              { header: "When", cell: (p) => dateTime(p.at) },
             ]} />
           </Panel>
         )}

@@ -26,10 +26,10 @@ export default function ActivityLog() {
   const q = search.trim().toLowerCase();
   const rows = (list || []).filter((a) => (inScope(scope, a) || a.byUid === actor.uid) && (kind === ALL || a.kind === kind) && (!q || `${a.text} ${a.byName}`.toLowerCase().includes(q)));
   const columns: Column<Activity>[] = [
-    { header: "What", width: "46%", cell: (a) => <span className="line-clamp-2 whitespace-normal font-semibold text-slate-800" title={a.text}>{a.text}</span> },
-    { header: "Type", width: "12%", phone: "corner", cell: (a) => <Pill>{KIND[a.kind] || a.kind}</Pill> },
-    { header: "Who", width: "17%", cell: (a) => <TwoLine main={a.byName} sub={ROLE_LABEL[a.byRole as AdminRole]} /> },
-    { header: "When", width: "25%", cell: (a) => <TwoLine main={dateTime(a.at)} sub={territoryLabel(directory, a)} /> },
+    { header: "What", cell: (a) => <span className="font-semibold text-slate-800">{a.text}</span> },
+    { header: "Type", phone: "corner", cell: (a) => <Pill>{KIND[a.kind] || a.kind}</Pill> },
+    { header: "Who", cell: (a) => <TwoLine main={a.byName} sub={ROLE_LABEL[a.byRole as AdminRole]} /> },
+    { header: "When", cell: (a) => <TwoLine main={dateTime(a.at)} sub={territoryLabel(directory, a)} /> },
   ];
   return (
     <Page title="Activity" subtitle="The last 500 changes made in the portal.">

@@ -52,13 +52,13 @@ export default function AdminManagement() {
     .sort((a, b) => ROLES.indexOf(a.admin.role) - ROLES.indexOf(b.admin.role) || a.admin.employeeName.localeCompare(b.admin.employeeName));
 
   const columns: Column<Row>[] = [
-    { header: "Admin", width: "21%", cell: ({ admin: a }) => <TwoLine main={a.employeeName || "-"} sub={`ID ${a.employeeId}`} /> },
-    { header: "Role", width: "14%", phone: "corner", cell: ({ admin: a }) => <Pill tone="orange">{ROLE_LABEL[a.role]}</Pill> },
-    { header: "Area", width: "22%", cell: ({ area }) => (area.assigned ? <span title={area.districtIds.map((d) => directory.district.get(d)?.name).join(", ")}>{area.label}</span> : <Pill tone="amber">No area</Pill>) },
-    { header: "Contact", width: "19%", cell: ({ admin: a }) => <TwoLine main={a.email} sub={a.phone} /> },
-    { header: "Status", width: "10%", cell: ({ admin: a }) => <Pill tone={a.isActive ? "green" : "rose"}>{a.isActive ? "Active" : "Stopped"}</Pill> },
+    { header: "Admin", cell: ({ admin: a }) => <TwoLine main={a.employeeName || "-"} sub={`ID ${a.employeeId}`} /> },
+    { header: "Role", phone: "corner", cell: ({ admin: a }) => <Pill tone="orange">{ROLE_LABEL[a.role]}</Pill> },
+    { header: "Area", cell: ({ area }) => (area.assigned ? <span title={area.districtIds.map((d) => directory.district.get(d)?.name).join(", ")}>{area.label}</span> : <Pill tone="amber">No area</Pill>) },
+    { header: "Contact", cell: ({ admin: a }) => <TwoLine main={a.email} sub={a.phone} /> },
+    { header: "Status", cell: ({ admin: a }) => <Pill tone={a.isActive ? "green" : "rose"}>{a.isActive ? "Active" : "Stopped"}</Pill> },
     {
-      header: "Action", width: "17%", align: "right",
+      header: "Action",
       cell: ({ admin: a }) => (a.uid === actor.uid ? <span className="text-xs font-bold text-slate-400">You</span> : (
         <span className="inline-flex gap-1.5">
           <Btn size="sm" icon={Pencil} aria-label={`Change role or area of ${a.employeeName}`} title="Role and area" onClick={() => setForm(a)} />
@@ -69,10 +69,10 @@ export default function AdminManagement() {
     },
   ];
   const gapColumns: Column<CoverageGap>[] = [
-    { header: "Area", width: "36%", cell: (g) => <TwoLine main={g.name} sub={g.under} /> },
-    { header: "Type", width: "18%", phone: "corner", cell: (g) => <Pill>{g.kind}</Pill> },
-    { header: "Shops", width: "16%", align: "right", cell: (g) => g.shops },
-    { header: "Handled now by", width: "30%", cell: (g) => g.handledBy },
+    { header: "Area", cell: (g) => <TwoLine main={g.name} sub={g.under} /> },
+    { header: "Type", phone: "corner", cell: (g) => <Pill>{g.kind}</Pill> },
+    { header: "Shops", cell: (g) => g.shops },
+    { header: "Handled now by", cell: (g) => g.handledBy },
   ];
 
   const where = (a: AdminRecord) => whereOf(adminScope(directory, a), a);

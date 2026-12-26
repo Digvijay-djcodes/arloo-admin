@@ -109,12 +109,12 @@ export default function Dashboard() {
   const most = Math.max(...areas.map((a) => a.billed), 1);
 
   const shopColumns: Column<(typeof topShops)[number]>[] = [
-    { header: "Shop", width: "30%", cell: (s) => <TwoLine main={s.name} sub={s.owner} /> },
-    { header: "Area", width: "22%", cell: (s) => <TwoLine main={directory.zone.get(s.territory.zoneId)?.name || "No zone"} sub={directory.district.get(s.territory.districtId)?.name} /> },
-    { header: "Orders", width: "10%", align: "right", cell: (s) => s.orders },
-    { header: "Billed", width: "14%", align: "right", phone: "corner", cell: (s) => <span className="font-black text-slate-900">{money(s.billed)}</span> },
-    { header: "Not paid", width: "12%", align: "right", cell: (s) => (s.due > 0 ? <span className="text-rose-600">{money(s.due)}</span> : "-") },
-    { header: "Growth", width: "12%", align: "right", cell: (s) => <Growth now={s.billed} before={s.before} /> },
+    { header: "Shop", cell: (s) => <TwoLine main={s.name} sub={s.owner} /> },
+    { header: "Area", cell: (s) => <TwoLine main={directory.zone.get(s.territory.zoneId)?.name || "No zone"} sub={directory.district.get(s.territory.districtId)?.name} /> },
+    { header: "Orders", cell: (s) => s.orders },
+    { header: "Billed", phone: "corner", cell: (s) => <span className="font-black text-slate-900">{money(s.billed)}</span> },
+    { header: "Not paid", cell: (s) => (s.due > 0 ? <span className="text-rose-600">{money(s.due)}</span> : "-") },
+    { header: "Growth", cell: (s) => <Growth now={s.billed} before={s.before} /> },
   ];
 
   return (
@@ -191,7 +191,7 @@ export default function Dashboard() {
                   <li key={a.id}>
                     <button type="button" onClick={() => go(a.id)} className="group block w-full px-5 py-3 text-left outline-none hover:bg-orange-50/50 focus-visible:bg-orange-50">
                       <span className="flex items-center justify-between gap-3">
-                        <span className="min-w-0 truncate text-sm font-bold text-slate-900 group-hover:text-orange-600">{a.name}</span>
+                        <span className="min-w-0 break-words text-sm font-bold text-slate-900 group-hover:text-orange-600">{a.name}</span>
                         <span className="flex shrink-0 items-center gap-2"><Growth now={a.billed} before={a.before} /><span className="text-sm font-black text-slate-900 tabular-nums">{money(a.billed)}</span></span>
                       </span>
                       <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-slate-100">

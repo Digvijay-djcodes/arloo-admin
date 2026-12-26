@@ -55,19 +55,19 @@ export default function DeliveryPartners() {
   };
 
   const columns: Column<DeliveryPartner>[] = [
-    { header: "Partner", width: "21%", cell: (p) => <TwoLine main={p.name} sub={p.phone && <a href={`tel:${p.phone}`} className="hover:text-orange-600">{p.phone}</a>} /> },
-    { header: "Vehicle", width: "14%", cell: (p) => { const n = fleetOf(p).length; return n > 0 ? <TwoLine main={n === 1 ? numbers(p) : `${n} vehicles`} sub={`${fleetOf(p).filter((v) => vehicleReady(v, drivers)).length} ready`} /> : p.vehicleNumber || "-"; } },
-    { header: "Works in", width: "18%", cell: (p) => <TwoLine main={directory.zone.get(p.zoneId)?.name || (p.districtId ? "Whole district" : <Pill tone="amber">No area</Pill>)} sub={directory.district.get(p.districtId)?.name} /> },
+    { header: "Partner", cell: (p) => <TwoLine main={p.name} sub={p.phone && <a href={`tel:${p.phone}`} className="hover:text-orange-600">{p.phone}</a>} /> },
+    { header: "Vehicle", cell: (p) => { const n = fleetOf(p).length; return n > 0 ? <TwoLine main={n === 1 ? numbers(p) : `${n} vehicles`} sub={`${fleetOf(p).filter((v) => vehicleReady(v, drivers)).length} ready`} /> : p.vehicleNumber || "-"; } },
+    { header: "Works in", cell: (p) => <TwoLine main={directory.zone.get(p.zoneId)?.name || (p.districtId ? "Whole district" : <Pill tone="amber">No area</Pill>)} sub={directory.district.get(p.districtId)?.name} /> },
     {
-      header: "Now", width: "18%", phone: "corner",
+      header: "Now", phone: "corner",
       cell: (p) => {
         const s = stateOf(p), n = jobs(p).length;
         return s === "ROAD" ? <Pill tone="blue">On the way · {n}</Pill> : s === "ASSIGNED" ? <Pill tone="amber">Order given · {n}</Pill> : s === "FREE" ? <Pill tone="green">Free</Pill> : <Pill>Off duty</Pill>;
       },
     },
-    { header: "Delivered", width: "10%", align: "right", cell: (p) => doneBy.get(p.id)?.length || 0 },
+    { header: "Delivered", cell: (p) => doneBy.get(p.id)?.length || 0 },
     {
-      header: "Action", width: "19%", align: "right",
+      header: "Action",
       cell: (p) => (!manages ? "-" :
         <span className="inline-flex gap-2" onClick={(e) => e.stopPropagation()}>
           <Btn size="sm" aria-label={`Edit ${p.name}`} icon={Pencil} onClick={() => setForm(p)} />

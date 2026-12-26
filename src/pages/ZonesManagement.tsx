@@ -49,13 +49,13 @@ export default function ZonesManagement() {
   const chosenState = stateId || busiest?.id || "";
 
   const columns: Column<ZoneItem>[] = [
-    { header: "Zone", width: "21%", cell: (z) => <TwoLine main={z.name} sub={z.districtName} /> },
-    { header: "Pincodes", width: "25%", cell: (z) => (z.pincodes.length ? <span title={z.pincodes.join(", ")}><TwoLine main={`${z.pincodes.length} pincodes`} sub={z.pincodes.join(", ")} /></span> : <Pill tone="amber">No pincodes</Pill>) },
-    { header: "Shops", width: "9%", align: "right", cell: (z) => use.get(z.id)!.shops },
-    { header: "Open orders", width: "11%", align: "right", cell: (z) => use.get(z.id)!.open },
-    { header: "Zone Admin", width: "18%", cell: (z) => use.get(z.id)!.admins.filter((a) => a.isActive).map((a) => a.employeeName).join(", ") || <Pill>None</Pill> },
+    { header: "Zone", cell: (z) => <TwoLine main={z.name} sub={z.districtName} /> },
+    { header: "Pincodes", cell: (z) => (z.pincodes.length ? <span title={z.pincodes.join(", ")}><TwoLine main={`${z.pincodes.length} pincodes`} sub={z.pincodes.slice(0, 4).join(", ") + (z.pincodes.length > 4 ? ` +${z.pincodes.length - 4} more` : "")} /></span> : <Pill tone="amber">No pincodes</Pill>) },
+    { header: "Shops", cell: (z) => use.get(z.id)!.shops },
+    { header: "Open orders", cell: (z) => use.get(z.id)!.open },
+    { header: "Zone Admin", cell: (z) => use.get(z.id)!.admins.filter((a) => a.isActive).map((a) => a.employeeName).join(", ") || <Pill>None</Pill> },
     {
-      header: "Action", width: "17%", align: "right", phone: "corner",
+      header: "Action", phone: "corner",
       cell: (z) => <span className="inline-flex gap-1.5"><Btn size="sm" icon={Pencil} onClick={() => setEditing(z)}>Change</Btn><Btn size="sm" variant="softDanger" icon={Trash2} aria-label={`Delete ${z.name}`} onClick={() => setDeleting(z)} /></span>,
     },
   ];

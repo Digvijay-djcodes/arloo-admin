@@ -125,7 +125,7 @@ function Details({ order }: { order: LiveOrder }) {
               <ul className="divide-y divide-slate-100 px-5">
                 {order.items?.map((item, i) => (
                   <li key={i} className="flex items-center justify-between gap-4 py-3 text-sm">
-                    <span className="min-w-0"><span className="block truncate font-bold text-slate-800">{item.name}</span>
+                    <span className="min-w-0"><span className="block break-words font-bold text-slate-800">{item.name}</span>
                       <span className="text-xs font-medium text-slate-500">{item.quantity} × {money(item.price)}</span></span>
                     <span className="font-black tabular-nums text-slate-900">{money((item.quantity || 0) * (item.price || 0))}</span>
                   </li>

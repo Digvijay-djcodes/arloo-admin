@@ -5,16 +5,14 @@ import { Empty } from "@/components/common/ui";
 export interface Column<T> {
   header: string;
   cell: (row: T) => React.ReactNode;
-  /** Share of the width, e.g. "20%". */
-  width?: string;
-  align?: "right";
   /** On phones the first column is the card's title; "corner" goes next to it. "hide" is left out. */
   phone?: "corner" | "hide";
 }
 
 /**
- * The one table of the portal. Columns share the width of the page, long text is cut with "…", and on
- * tablets and phones each row becomes a card, so nothing ever scrolls sideways.
+ * The one table of the portal. Each column is as wide as its longest text and starts at the left, and the space
+ * that is left is shared out equally between the columns, so all gaps are the same. Text that does not fit goes on to the next line; nothing is cut off.
+ * On tablets and phones each row becomes a card, so nothing ever scrolls sideways.
  */
 export default function DataTable<T>({ columns, rows, rowKey, onRowClick, empty, emptyHint, resetKey = "", pageSize = 10 }: {
   columns: Column<T>[];
@@ -51,36 +49,34 @@ export default function DataTable<T>({ columns, rows, rowKey, onRowClick, empty,
   } : {});
   const rowClass = onRowClick ? "cursor-pointer outline-none hover:bg-orange-50/50 focus-visible:bg-orange-50" : "hover:bg-slate-50/60";
 
+  // The rows use the columns of the table itself (subgrid). A grid is no table to a screen reader, so the roles say it.
+  const rowGrid = "col-span-full grid grid-cols-subgrid items-center border-b px-5";
+  const tracks = columns.map((c) => (c.header === "Action" ? "max-content" : "minmax(0, max-content)")).join(" ");
+
   return (
     <div>
-      <table className="hidden w-full table-fixed text-sm xl:table">
-        <thead>
-          <tr className="border-b border-slate-200 bg-slate-50/80">
+      <table role="table" className="hidden w-full justify-between gap-x-6 text-sm xl:grid" style={{ gridTemplateColumns: tracks }}>
+        <thead role="rowgroup" className="contents">
+          <tr role="row" className={cn(rowGrid, "h-11 border-slate-200 bg-slate-50/80")}>
             {columns.map((c) => (
               <th
-                key={c.header} scope="col" style={{ width: c.width }}
-                className={cn(
-                  "h-11 px-3 text-[11px] font-black uppercase tracking-wider text-slate-500 first:pl-5 last:pr-5",
-                  c.align === "right" ? "text-right" : "text-left",
-                )}
+                key={c.header} role="columnheader" scope="col"
+                className={cn("truncate text-[11px] font-black uppercase tracking-wider text-slate-500", c.header === "Action" ? "text-right" : "text-left")}
               >
                 {c.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup" className="contents">
           {shown.map((row) => (
-            <tr key={rowKey(row)} {...clickable(row)} className={cn("border-b border-slate-100 last:border-0 transition-colors", rowClass)}>
+            <tr key={rowKey(row)} role="row" {...clickable(row)} className={cn(rowGrid, "min-h-16 border-slate-100 last:border-0 transition-colors", rowClass)}>
               {columns.map((c) => (
                 <td
-                  key={c.header}
-                  className={cn(
-                    "h-16 px-3 py-2 align-middle font-semibold text-slate-600 first:pl-5 last:pr-5",
-                    c.align === "right" && "text-right tabular-nums",
-                  )}
+                  key={c.header} role="cell"
+                  className={cn("min-w-0 py-2.5 font-semibold text-slate-600 tabular-nums", c.header === "Action" && "flex justify-end")}
                 >
-                  <div className={c.header === "Action" ? undefined : "truncate"}>{c.cell(row)}</div>
+                  <div className={c.header === "Action" ? undefined : "break-words"}>{c.cell(row)}</div>
                 </td>
               ))}
             </tr>
@@ -99,7 +95,7 @@ export default function DataTable<T>({ columns, rows, rowKey, onRowClick, empty,
               {lines.map((c) => (
                 <div key={c.header} className="flex min-w-0 items-center justify-between gap-3">
                   <dt className="shrink-0 text-xs font-bold text-slate-400">{c.header}</dt>
-                  <dd className="min-w-0 truncate text-right font-semibold text-slate-700">{c.cell(row)}</dd>
+                  <dd className="min-w-0 break-words text-right font-semibold text-slate-700">{c.cell(row)}</dd>
                 </div>
               ))}
             </dl>

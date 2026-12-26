@@ -122,12 +122,12 @@ export function Note({ tone = "amber", title, children }: { tone?: Tone; title?:
   );
 }
 
-/** Two lines in one cell: the main fact, and below it a smaller one. */
+/** The main fact, and below it a smaller one. Long names go on to the next line, so they can always be read in full. */
 export function TwoLine({ main, sub }: { main: React.ReactNode; sub?: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <div className="truncate font-bold text-slate-900">{main}</div>
-      {sub && <div className="truncate text-xs font-medium text-slate-500">{sub}</div>}
+      <div className="break-words font-bold leading-snug text-slate-900">{main}</div>
+      {sub && <div className="break-words text-xs font-medium text-slate-500">{sub}</div>}
     </div>
   );
 }

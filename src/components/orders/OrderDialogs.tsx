@@ -166,8 +166,8 @@ export function AssignDialog({ order, onAssign, onClose }: {
                 >
                   <span className="min-w-0">
                     <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-400">{app ? "Vehicle owner" : "Delivery partner"}</span>
-                    <span className="block truncate text-sm font-bold text-slate-900">{p.name}</span>
-                    <span className="block truncate text-xs font-medium text-slate-500">
+                    <span className="block break-words text-sm font-bold text-slate-900">{p.name}</span>
+                    <span className="block break-words text-xs font-medium text-slate-500">
                       {[p.phone, !app && p.vehicleNumber, directory.zone.get(p.zoneId)?.name || directory.district.get(p.districtId)?.name,
                         app && `${ready(p).length} vehicle${ready(p).length === 1 ? "" : "s"} ready`].filter(Boolean).join(" · ")}
                     </span>
@@ -194,8 +194,8 @@ export function AssignDialog({ order, onAssign, onClose }: {
                             pick ? "border-orange-500 ring-2 ring-orange-200" : "border-slate-200 hover:border-orange-300")}
                         >
                           <span className="min-w-0">
-                            <span className="block truncate text-sm font-bold text-slate-900">{d.name || p.name}{d.id === p.id && " (owner drives)"}</span>
-                            <span className="block truncate text-xs font-medium text-slate-500">
+                            <span className="block break-words text-sm font-bold text-slate-900">{d.name || p.name}{d.id === p.id && " (owner drives)"}</span>
+                            <span className="block break-words text-xs font-medium text-slate-500">
                               {[d.phone, `${v.vehicleNo} · ${v.vehicleType} · ${v.capacityKg} kg`, directory.zone.get(v.zoneId || p.zoneId)?.name].filter(Boolean).join(" · ")}
                             </span>
                           </span>
