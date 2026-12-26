@@ -55,13 +55,13 @@ export default function DriverMap({ tripId, shopUid, shop: orderShop, shopName }
   const after = useRef<L.Polyline | null>(null);
   const framed = useRef(false);
   const [live, setLive] = useState<Live | null | undefined>(undefined);
-  const [, tick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => onSnapshot(doc(db, "liveLocation", tripId),
     (snap) => setLive(snap.exists() ? (snap.data() as Live) : null),
     () => setLive(null)), [tripId]);
   // "2 min ago" keeps counting between updates
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 15_000); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);
 
   useEffect(() => {
     if (!box.current || map.current || !live) return;
@@ -138,7 +138,7 @@ export default function DriverMap({ tripId, shopUid, shop: orderShop, shopName }
     } else if (!blue.length && !stops.length) m.panTo(here);
   }, [live, shop?.lat, shop?.lng, shopUid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const old = live ? Date.now() - live.at > 5 * 60_000 : false;
+  const old = live ? now - live.at > 5 * 60_000 : false;
   const open = stops.length;
   return (
     <Panel title="Driver live">
